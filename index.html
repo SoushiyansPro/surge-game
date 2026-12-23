@@ -731,7 +731,7 @@
 
 	// Exact coordinate vertical scaling for 1000m target summit
 	const SUMMIT_TARGET_ALTITUDE = 1000;
-	const ALTITUDE_SCALE = 2.4; // 1 Meter = 2.4 Vertical Pixels
+	const ALTITUDE_SCALE = 2.4;
 	const SUMMIT_TOTAL_PX = SUMMIT_TARGET_ALTITUDE * ALTITUDE_SCALE; // 2400px climb
 	let hazardTimer = 0;
 
@@ -851,7 +851,6 @@
 				timer: 16
 			});
 
-			// Check if local player got hit by punch
 			if (Math.abs(player.x - pkt.x) < 32 && Math.abs(player.y - pkt.y) < 28 && player.invulnerableTimer <= 0) {
 				player.vx += (pkt.facing || 1) * 7.5;
 				player.vy = -4.2;
@@ -867,7 +866,6 @@
 			}
 		} else if (pkt.type === "head_bump") {
 			if (pkt.targetId === myPeerId) {
-				// We got jumped on
 				player.vx += (Math.random() > 0.5 ? 1 : -1) * 3.8;
 				player.vy = 2.0;
 				Sfx.headHit();
@@ -977,10 +975,9 @@
 			pixel(12, -4, 2, 2, "#facc15");
 		}
 
-		// Arms and Punching Animation
 		if (punchActive) {
 			pixel(0, 8, 4, 7, r.suit);
-			pixel(13, 7, 10, 5, r.suit); // Extended punch fist
+			pixel(13, 7, 10, 5, r.suit);
 			pixel(20, 6, 6, 7, "#facc15");
 			pixel(22, 8, 3, 3, "#ffffff");
 		} else {
@@ -991,15 +988,13 @@
 			pixel(13, armY + 5, 4, 2, "#dbeafe");
 		}
 
-		// Holding Golden Trophy (Winner)
 		if (holdingTrophy) {
-			// Drawn above head
-			pixel(5, -18, 10, 4, "#fef08a"); // Cup Rim
-			pixel(6, -14, 8, 5, "#facc15"); // Cup Bowl
-			pixel(3, -15, 3, 4, "#fde047"); // Left Handle
-			pixel(14, -15, 3, 4, "#fde047"); // Right Handle
-			pixel(9, -9, 2, 5, "#ca8a04"); // Stem
-			pixel(6, -4, 8, 3, "#854d0e"); // Pedestal
+			pixel(5, -18, 10, 4, "#fef08a");
+			pixel(6, -14, 8, 5, "#facc15");
+			pixel(3, -15, 3, 4, "#fde047");
+			pixel(14, -15, 3, 4, "#fde047");
+			pixel(9, -9, 2, 5, "#ca8a04");
+			pixel(6, -4, 8, 3, "#854d0e");
 			pixel(7, -3, 6, 1, "#facc15");
 		}
 
@@ -1223,7 +1218,25 @@
 		lastJumpType = "";
 	}
 
-	// Authoritative hazard / platform generator
+	// Helper to check if a block position clashes with existing platforms or falling blocks
+	function isBlockOverlapping(x, y, w, h) {
+		const marginX = 8;
+		const marginY = 16;
+		for (const p of platforms) {
+			if (p.type === "floor") continue;
+			if (boxesIntersect(x - marginX, y - marginY, w + marginX * 2, h + marginY * 2, p.x, p.y, p.w, p.h)) {
+				return true;
+			}
+		}
+		for (const b of fallingBlocks) {
+			if (boxesIntersect(x - marginX, y - marginY, w + marginX * 2, h + marginY * 2, b.x, b.targetY, b.w, b.h)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Authoritative hazard / platform generator with overlap prevention & reachability check
 	function spawnDynamicHazard() {
 		if (summitSpawned) return;
 		if (rig.networkMode === "MULTI" && !isHost) return;
@@ -1231,14 +1244,15 @@
 		const floorY = ch - 46;
 		const summitY = floorY - SUMMIT_TOTAL_PX;
 
-		// Check if next platform reaches or surpasses 1000M altitude
-		if (pathHeadY <= summitY + 80) {
-			spawnSummitCupBlock(summitY);
-			return;
-		}
-
 		const diff = DIFFICULTIES[rig.difficulty];
 		const h = 18;
+
+		// Check if we are approaching the 1000M summit altitude
+		const nextStepTargetY = pathHeadY - 50;
+		if (nextStepTargetY <= summitY + 40) {
+			spawnSummitCupBlock();
+			return;
+		}
 
 		const archetypes = ["HIGH", "LONG", "STANDARD", "STANDARD", "MICRO", "DIVE"];
 		let chosenType = archetypes[Math.floor(Math.random() * archetypes.length)];
@@ -1253,30 +1267,30 @@
 
 		switch (chosenType) {
 			case "HIGH":
-				stepRise = Math.round(90 + Math.random() * 22);
-				horizontalDistance = Math.round(30 + Math.random() * 38);
-				blockWidth = Math.round(58 + Math.random() * 18);
+				stepRise = Math.round(86 + Math.random() * 20);
+				horizontalDistance = Math.round(30 + Math.random() * 32);
+				blockWidth = Math.round(60 + Math.random() * 16);
 				break;
 			case "LONG":
-				stepRise = Math.round(24 + Math.random() * 14);
-				horizontalDistance = Math.round(124 + Math.random() * 38);
-				blockWidth = Math.round(76 + Math.random() * 24);
+				stepRise = Math.round(24 + Math.random() * 12);
+				horizontalDistance = Math.round(112 + Math.random() * 30);
+				blockWidth = Math.round(76 + Math.random() * 22);
 				break;
 			case "MICRO":
-				stepRise = Math.round(44 + Math.random() * 20);
-				horizontalDistance = Math.round(48 + Math.random() * 30);
-				blockWidth = Math.round(44 + Math.random() * 14);
+				stepRise = Math.round(44 + Math.random() * 18);
+				horizontalDistance = Math.round(45 + Math.random() * 28);
+				blockWidth = Math.round(48 + Math.random() * 12);
 				break;
 			case "DIVE":
-				stepRise = Math.round(-6 + Math.random() * 22);
-				horizontalDistance = Math.round(85 + Math.random() * 42);
-				blockWidth = Math.round(66 + Math.random() * 22);
+				stepRise = Math.round(-6 + Math.random() * 18);
+				horizontalDistance = Math.round(80 + Math.random() * 36);
+				blockWidth = Math.round(66 + Math.random() * 20);
 				break;
 			case "STANDARD":
 			default:
-				stepRise = Math.round(46 + Math.random() * 26);
-				horizontalDistance = Math.round(65 + Math.random() * 40);
-				blockWidth = Math.round(68 + Math.random() * 26);
+				stepRise = Math.round(46 + Math.random() * 24);
+				horizontalDistance = Math.round(64 + Math.random() * 36);
+				blockWidth = Math.round(68 + Math.random() * 24);
 				break;
 		}
 
@@ -1287,8 +1301,8 @@
 		}
 
 		let candidateX = pathHeadX + (currentDirection * horizontalDistance);
-		const minMargin = 30;
-		const maxMargin = cw - blockWidth - 30;
+		const minMargin = 32;
+		const maxMargin = cw - blockWidth - 32;
 
 		if (candidateX < minMargin) {
 			currentDirection = 1;
@@ -1301,7 +1315,14 @@
 		}
 
 		candidateX = clamp(Math.round(candidateX), minMargin, maxMargin);
-		const targetY = Math.round(pathHeadY - stepRise);
+		let targetY = Math.round(pathHeadY - stepRise);
+
+		// Prevent Overlapping: adjust target if it collides with existing blocks
+		let attempts = 0;
+		while (isBlockOverlapping(candidateX, targetY, blockWidth, h) && attempts < 5) {
+			targetY -= 20; // Shift upward to guarantee clean airspace
+			attempts++;
+		}
 
 		pathHeadX = candidateX;
 		pathHeadY = targetY;
@@ -1336,13 +1357,28 @@
 		}
 	}
 
-	// Redesigned Summit Cup Goal at exactly 1000M atop a normal block
-	function spawnSummitCupBlock(summitY) {
+	// Redesigned Summit Cup Block: Always directly reachable and connected to the normal path flow
+	function spawnSummitCupBlock() {
 		summitSpawned = true;
 		const diff = DIFFICULTIES[rig.difficulty];
-		const blockWidth = 90;
-		const candidateX = clamp(Math.round(cw / 2 - blockWidth / 2), 40, cw - blockWidth - 40);
-		const targetY = summitY;
+		const blockWidth = 84;
+		const h = 20;
+
+		// Calculate natural next jump step from last platform
+		const jumpDist = Math.round(55 + Math.random() * 25);
+		let candidateX = pathHeadX + (currentDirection * jumpDist);
+		const minMargin = 32;
+		const maxMargin = cw - blockWidth - 32;
+
+		if (candidateX < minMargin) candidateX = pathHeadX + jumpDist;
+		else if (candidateX > maxMargin) candidateX = pathHeadX - jumpDist;
+
+		candidateX = clamp(Math.round(candidateX), minMargin, maxMargin);
+		const targetY = Math.round(pathHeadY - 48);
+
+		pathHeadX = candidateX;
+		pathHeadY = targetY;
+		pathHeadW = blockWidth;
 
 		const blockData = {
 			id: "SUMMIT_CUP",
@@ -1350,8 +1386,8 @@
 			y: cameraY - 180,
 			targetY: targetY,
 			w: blockWidth,
-			h: 22,
-			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)], // Random color block
+			h: h,
+			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)], // Normal random block style
 			warningTime: diff.warningDuration,
 			type: "summit_cup",
 			isSummit: true
@@ -1457,7 +1493,7 @@
 		if (state !== "PLAY") return;
 		if (player.punchCooldown > 0) return;
 
-		player.punchCooldown = (rig.networkMode === "MULTI") ? 180 : 70; // Cooldown frames
+		player.punchCooldown = (rig.networkMode === "MULTI") ? 180 : 70;
 		player.punchTimer = 16;
 		punchCount++;
 		Sfx.punch();
@@ -1472,7 +1508,6 @@
 			timer: 16
 		});
 
-		// Punch shockwave particles
 		for (let i = 0; i < 6; i++) {
 			particles.push({
 				x: px + (player.facing > 0 ? 10 : 0),
@@ -1661,7 +1696,6 @@
 		document.getElementById("result-title").textContent = "SUMMIT CONQUERED!";
 		document.getElementById("result-copy").textContent = `VICTOR: ${winnerName}\nSummit Reached: 1000 M\nTime: ${formatTime(elapsed)}\nTotal Jumps: ${jumpCount}\nPunches Thrown: ${punchCount}`;
 
-		// Multiplayer Scoreboard & Altitude Records
 		const board = document.getElementById("scoreboard");
 		if (rig.networkMode === "MULTI") {
 			board.style.display = "flex";
@@ -1801,13 +1835,11 @@
 			return;
 		}
 
-		// Winning sequence: Gradual full-screen white glow then transition
 		if (state === "WINNING_ANIM") {
 			winGlow += 0.018 * dt;
 			player.vy = Math.min(6, player.vy + 0.25 * dt);
 			player.y += player.vy * dt;
 
-			// Particles trail for trophy
 			if (Math.random() < 0.6) {
 				createParticles(player.x + 9 + (Math.random() - 0.5) * 14, player.y - 12, "#fde047", 2);
 			}
@@ -1825,7 +1857,6 @@
 
 		const diff = DIFFICULTIES[rig.difficulty];
 
-		// Authoritative Timer: Only Host or Singleplayer spawns upcoming blocks
 		if (!summitSpawned && (rig.networkMode === "SINGLE" || isHost)) {
 			hazardTimer += dt;
 			if (hazardTimer >= diff.hazardInterval && fallingBlocks.length < 3) {
@@ -1871,25 +1902,22 @@
 			player.walkTick = 0;
 		}
 
-		// MULTIPLAYER HEAD-BOUNCE MECHANIC
+		// HEAD-BOUNCE MECHANIC
 		if (rig.networkMode === "MULTI") {
 			for (const id in remotePlayers) {
 				const rp = remotePlayers[id];
-				// Check if player lands onto a teammate's head
 				const playerBottom = player.y + player.h;
 				const teammateTop = rp.y;
 				const isHorizontallyAligned = (player.x + player.w > rp.x + 3) && (player.x < rp.x + 15);
 
 				if (isHorizontallyAligned && player.vy > 0 && playerBottom >= teammateTop && playerBottom <= teammateTop + 10) {
-					// Bounce upward with boost
 					player.y = teammateTop - player.h - 1;
-					player.vy = -13.2; // Extra head-bounce boost
+					player.vy = -13.2;
 					player.coyote = 0;
 					player.jumpBuffer = 0;
 					Sfx.headBounce();
 					createParticles(player.x + player.w / 2, playerBottom, "#38bdf8", 12);
 
-					// Knock teammate modestly in a random direction
 					const nudgeDir = Math.random() > 0.5 ? 1 : -1;
 					const bumpPkt = {
 						type: "head_bump",
@@ -1904,7 +1932,7 @@
 			}
 		}
 
-		// AXIS SEPARATED SOLID COLLISION: HORIZONTAL (X-AXIS)
+		// X-AXIS COLLISION
 		player.x += player.vx * dt;
 		player.x = clamp(player.x, 0, cw - player.w);
 
@@ -1920,13 +1948,12 @@
 			}
 		}
 
-		// AXIS SEPARATED SOLID COLLISION: VERTICAL (Y-AXIS)
+		// Y-AXIS COLLISION
 		player.vy = Math.min(13, player.vy + 0.40 * dt);
 		player.y += player.vy * dt;
 		player.onGround = false;
 
 		for (const p of platforms) {
-			// Check collision with Summit Cup Trophy on top of platform
 			if (p.type === "summit_cup") {
 				const trophyBox = { x: p.x + p.w / 2 - 12, y: p.y - 24, w: 24, h: 24 };
 				if (boxesIntersect(player.x, player.y, player.w, player.h, trophyBox.x, trophyBox.y, trophyBox.w, trophyBox.h)) {
@@ -1942,7 +1969,6 @@
 					player.onGround = true;
 					Sfx.land();
 
-					// If landing directly on the summit cup platform
 					if (p.type === "summit_cup") {
 						triggerSummitPickup(rig.nickname);
 						return;
@@ -1955,7 +1981,7 @@
 			}
 		}
 
-		// Falling Blocks & Head Crush Collision
+		// Falling Blocks & Collision
 		for (let i = fallingBlocks.length - 1; i >= 0; i--) {
 			const b = fallingBlocks[i];
 
@@ -2014,7 +2040,6 @@
 			lavaY -= currentLavaSpeed * dt;
 		}
 
-		// Lava Death Check
 		if (player.y + player.h >= lavaY) {
 			if (player.invulnerableTimer <= 0) {
 				loseLife("Engulfed by blazing lava.");
@@ -2047,7 +2072,6 @@
 
 		recordReplayFrame();
 
-		// Multiplayer P2P Sync
 		if (rig.networkMode === "MULTI") {
 			const statePkt = {
 				type: "state",
@@ -2112,7 +2136,6 @@
 			ctx.fillRect(x + w - 9, y + 6, 3, 3);
 		}
 
-		// RENDER GOLDEN TROPHY ON SUMMIT CUP PLATFORM
 		if (b.type === "summit_cup") {
 			drawSummitTrophy(x + w / 2, y);
 		}
@@ -2123,30 +2146,28 @@
 		const ty = topY - 24 + bob;
 		const tx = centerX - 10;
 
-		// Outer Trophy Glow
 		ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
 		ctx.beginPath();
 		ctx.arc(centerX, ty + 10, 18, 0, Math.PI * 2);
 		ctx.fill();
 
-		// Pixel Trophy Details
-		ctx.fillStyle = "#fef08a"; // Lip
+		ctx.fillStyle = "#fef08a";
 		ctx.fillRect(tx + 2, ty, 16, 4);
 
-		ctx.fillStyle = "#facc15"; // Bowl
+		ctx.fillStyle = "#facc15";
 		ctx.fillRect(tx + 4, ty + 4, 12, 8);
 
-		ctx.fillStyle = "#fde047"; // Handles
+		ctx.fillStyle = "#fde047";
 		ctx.fillRect(tx, ty + 2, 4, 6);
 		ctx.fillRect(tx + 16, ty + 2, 4, 6);
 
-		ctx.fillStyle = "#ca8a04"; // Stem
+		ctx.fillStyle = "#ca8a04";
 		ctx.fillRect(tx + 8, ty + 12, 4, 6);
 
-		ctx.fillStyle = "#713f12"; // Pedestal
+		ctx.fillStyle = "#713f12";
 		ctx.fillRect(tx + 3, ty + 18, 14, 5);
 
-		ctx.fillStyle = "#ffffff"; // Sparkle
+		ctx.fillStyle = "#ffffff";
 		if (Math.floor(performance.now() / 250) % 2 === 0) {
 			ctx.fillRect(tx + 5, ty + 2, 3, 3);
 		}
@@ -2209,7 +2230,6 @@
 	function draw() {
 		ctx.clearRect(0, 0, cw, ch);
 
-		// Background space stars
 		ctx.fillStyle = "#172033";
 		const camY = (state === "REPLAY" && replayBuffer[replayIndex]) ? replayBuffer[replayIndex].cameraY : cameraY;
 		for (let i = 0; i < 48; i++) {
@@ -2248,7 +2268,6 @@
 		} else {
 			drawLavaAt(lavaY);
 
-			// Warning indicators for falling blocks
 			for (const b of fallingBlocks) {
 				if (b.state === "WARN") {
 					const pulse = 0.12 + 0.08 * Math.sin(performance.now() / 70);
@@ -2266,10 +2285,8 @@
 				}
 			}
 
-			// Platforms
 			for (const p of platforms) drawBlock(p);
 
-			// Remote Players
 			if (rig.networkMode === "MULTI") {
 				const now = performance.now();
 				for (const id in remotePlayers) {
@@ -2283,15 +2300,12 @@
 				}
 			}
 
-			// Local Player
 			drawCharacter(ctx, player.x, player.y, 1, player.facing, !player.onGround, Math.floor(player.walkTick), rig, player.holdingTrophy, false, player.invulnerableTimer > 0, player.punchTimer > 0);
 
-			// Local Nametag
 			ctx.fillStyle = "#facc15";
 			ctx.font = "9px monospace";
 			ctx.fillText(rig.nickname, player.x - 2, player.y - 7);
 
-			// Punch VFX shockwave
 			for (const fx of punchEffects) {
 				const alpha = fx.timer / 16;
 				ctx.fillStyle = `rgba(250, 204, 21, ${alpha})`;
@@ -2300,7 +2314,6 @@
 				ctx.fillRect(fx.x + (fx.facing > 0 ? 8 : -2), fx.y - 4, 10, 16);
 			}
 
-			// Particles
 			for (const pt of particles) {
 				ctx.fillStyle = pt.color;
 				ctx.fillRect(pt.x, pt.y, 3, 3);
@@ -2309,7 +2322,6 @@
 
 		ctx.restore();
 
-		// Countdown Screen
 		if (state === "COUNTDOWN") {
 			ctx.fillStyle = "rgba(4, 7, 13, 0.4)";
 			ctx.fillRect(0, 0, cw, ch);
@@ -2321,13 +2333,11 @@
 			ctx.textAlign = "left";
 		}
 
-		// Full-Screen Gradual White Flash on Trophy Acquisition
 		if (state === "WINNING_ANIM") {
 			ctx.fillStyle = `rgba(255, 255, 255, ${clamp(winGlow, 0, 1)})`;
 			ctx.fillRect(0, 0, cw, ch);
 		}
 
-		// Punch Cooldown HUD Indicator
 		if (state === "PLAY" && player.punchCooldown > 0) {
 			ctx.fillStyle = "rgba(10, 16, 28, 0.88)";
 			ctx.fillRect(10, ch - 42, 130, 24);
