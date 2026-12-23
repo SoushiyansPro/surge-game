@@ -232,6 +232,7 @@
 			box-shadow: none;
 		}
 
+		/* AMONG US STYLE WAITING POD OVERLAY */
 		#pod-overlay {
 			position: absolute;
 			inset: 0;
@@ -360,21 +361,29 @@
 			white-space: pre-line;
 		}
 
-		.leaderboard-table {
-			width: 100%;
-			margin-bottom: 12px;
-			border-collapse: collapse;
-			font-size: 9px;
-		}
-
-		.leaderboard-table th, .leaderboard-table td {
-			padding: 5px 6px;
+		.scoreboard {
+			margin: 10px 0 14px 0;
+			background: #080d17;
 			border: 1px solid var(--border);
-			text-align: left;
+			padding: 8px;
+			display: flex;
+			flex-direction: column;
+			gap: 5px;
+			max-height: 140px;
+			overflow-y: auto;
 		}
 
-		.leaderboard-table th {
-			background: #080d16;
+		.score-row {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			font-size: 9px;
+			padding: 4px 6px;
+			background: #0f172a;
+		}
+
+		.score-row.win {
+			border: 1px solid var(--gold);
 			color: var(--gold);
 		}
 
@@ -578,7 +587,7 @@
 	<div class="result">
 		<h1 id="result-title">ASCENT OVER</h1>
 		<p id="result-copy"></p>
-		<div id="mult-stats-container"></div>
+		<div id="scoreboard" class="scoreboard" style="display: none;"></div>
 		<div id="highlight-box"></div>
 
 		<button id="btn-replay" class="replay-btn">▶ WATCH IN-GAME REPLAY</button>
@@ -600,7 +609,7 @@
 
 	let cw = 0;
 	let ch = 0;
-	let state = "MENU"; // MENU, LOBBY_WAITING, COUNTDOWN, PLAY, WIN_ANIM, WIN, OVER, REPLAY
+	let state = "MENU"; // MENU, LOBBY_WAITING, COUNTDOWN, PLAY, WINNING_ANIM, WIN, OVER, REPLAY
 	let lastTime = performance.now();
 
 	const rig = {
@@ -640,19 +649,25 @@
 				osc.stop(this.ctx.currentTime + dur);
 			} catch (_) {}
 		},
-		jump() { this.beep(350, 0.08, "square", 0.035); },
-		bounce() { this.beep(520, 0.12, "triangle", 0.05); this.beep(780, 0.08, "sine", 0.04); },
+		jump() { this.beep(360, 0.08, "square", 0.035); },
+		headBounce() { this.beep(520, 0.12, "triangle", 0.05); this.beep(680, 0.1, "sine", 0.04); },
 		land() { this.beep(115, 0.07, "triangle", 0.035); },
 		headHit() { this.beep(150, 0.08, "sawtooth", 0.04); },
-		punch() { this.beep(120, 0.1, "sawtooth", 0.08); this.beep(240, 0.06, "square", 0.05); },
+		punch() { this.beep(90, 0.14, "sawtooth", 0.08); this.beep(220, 0.08, "square", 0.05); },
+		punchHit() { this.beep(65, 0.22, "sawtooth", 0.1); this.beep(130, 0.12, "square", 0.07); },
 		settle() { this.beep(135, 0.06, "sine", 0.035); },
 		warn() { this.beep(560, 0.05, "square", 0.025); },
 		crush() { this.beep(60, 0.45, "sawtooth", 0.09); this.beep(120, 0.25, "square", 0.06); },
 		die() { this.beep(90, 0.35, "sawtooth", 0.07); },
 		respawn() { this.beep(440, 0.15, "triangle", 0.06); this.beep(880, 0.2, "sine", 0.05); },
-		trophyFanfare() {
-			[392, 493, 587, 784, 987, 1174].forEach((f, i) => {
-				setTimeout(() => this.beep(f, 0.18, "sine", 0.07), i * 90);
+		pickupTrophy() {
+			[523, 659, 784, 1046, 1318].forEach((f, i) => {
+				setTimeout(() => this.beep(f, 0.12, "sine", 0.06), i * 70);
+			});
+		},
+		win() {
+			[392, 523, 659, 784, 1046].forEach((f, i) => {
+				setTimeout(() => this.beep(f, 0.15, "square", 0.05), i * 110);
 			});
 		}
 	};
@@ -701,27 +716,23 @@
 	let cameraY = 0;
 	let lavaY = 0;
 	let lavaGrace = 80;
-	let lavaLocked = false;
-	let summitPhase = false;
-	let summitGoal = null;
-	let summitCupPlaced = false;
+	let summitSpawned = false;
+	let summitCup = null;
 
 	let startTime = 0;
 	let elapsed = 0;
 	let altitude = 0;
-	let maxAltitude = 0;
 	let jumpCount = 0;
 	let punchCount = 0;
 	let bestMoment = null;
 	let winnerName = "";
+	let winGlow = 0;
 	let countdownTimer = 0;
 
-	// Win Transition & Glow
-	let winAnimTimer = 0;
-	let winWhiteout = 0;
-
-	const TOTAL_ALTITUDE_PX = 2500;
-	const TARGET_SUMMIT_ALTITUDE = 1000;
+	// Exact coordinate vertical scaling for 1000m target summit
+	const SUMMIT_TARGET_ALTITUDE = 1000;
+	const ALTITUDE_SCALE = 2.4; // 1 Meter = 2.4 Vertical Pixels
+	const SUMMIT_TOTAL_PX = SUMMIT_TARGET_ALTITUDE * ALTITUDE_SCALE; // 2400px climb
 	let hazardTimer = 0;
 
 	let pathHeadX = 0;
@@ -783,6 +794,7 @@
 			};
 			lobbyCrew.push(member);
 			renderCrewManifest();
+
 			broadcastNet({ type: "roster", roster: lobbyCrew });
 		} else if (pkt.type === "roster") {
 			lobbyCrew = pkt.roster;
@@ -804,36 +816,24 @@
 					style: pkt.block.style,
 					warningTime: pkt.block.warningTime,
 					state: "WARN",
-					type: pkt.block.type
+					type: pkt.block.type || "step",
+					isSummit: pkt.block.isSummit || false
 				});
 				Sfx.warn();
-			}
-		} else if (pkt.type === "spawn_summit_goal") {
-			if (!isHost) {
-				summitGoal = pkt.goal;
-				summitPhase = true;
-				platforms.push({
-					x: pkt.goal.x,
-					y: pkt.goal.y,
-					w: pkt.goal.w,
-					h: pkt.goal.h,
-					style: pkt.goal.style,
-					type: "summit_platform"
-				});
 			}
 		} else if (pkt.type === "state") {
 			remotePlayers[pkt.peerId] = {
 				nickname: pkt.nickname || "PILOT",
 				x: pkt.x,
 				y: pkt.y,
-				vx: pkt.vx || 0,
-				vy: pkt.vy || 0,
 				facing: pkt.facing,
 				airborne: pkt.airborne,
 				walkTick: pkt.walkTick,
 				lives: pkt.lives,
 				altitude: pkt.altitude || 0,
+				punchTimer: pkt.punchTimer || 0,
 				invulnerable: pkt.invulnerable || false,
+				holdingTrophy: pkt.holdingTrophy || false,
 				rig: pkt.rig,
 				lastSeen: performance.now()
 			};
@@ -843,27 +843,43 @@
 					if (c !== fromConn && c.open) c.send(pkt);
 				});
 			}
-		} else if (pkt.type === "head_bumped") {
-			if (pkt.targetId === myPeerId) {
-				player.vx = pkt.pushDir * 3.8;
-				player.vy = -1.8;
-				Sfx.headHit();
-				spawnSparks(player.x + player.w / 2, player.y, "#38bdf8", 8);
-			}
 		} else if (pkt.type === "punch") {
 			punchEffects.push({
 				x: pkt.x,
 				y: pkt.y,
-				dir: pkt.dir || 1,
+				facing: pkt.facing || 1,
 				timer: 16
 			});
+
+			// Check if local player got hit by punch
+			if (Math.abs(player.x - pkt.x) < 32 && Math.abs(player.y - pkt.y) < 28 && player.invulnerableTimer <= 0) {
+				player.vx += (pkt.facing || 1) * 7.5;
+				player.vy = -4.2;
+				player.invulnerableTimer = 25;
+				Sfx.punchHit();
+				createParticles(player.x + player.w / 2, player.y + player.h / 2, "#facc15", 14);
+			}
+
+			if (isHost) {
+				clientConnections.forEach(c => {
+					if (c !== fromConn && c.open) c.send(pkt);
+				});
+			}
+		} else if (pkt.type === "head_bump") {
+			if (pkt.targetId === myPeerId) {
+				// We got jumped on
+				player.vx += (Math.random() > 0.5 ? 1 : -1) * 3.8;
+				player.vy = 2.0;
+				Sfx.headHit();
+				createParticles(player.x + player.w / 2, player.y + 2, "#38bdf8", 8);
+			}
 			if (isHost) {
 				clientConnections.forEach(c => {
 					if (c !== fromConn && c.open) c.send(pkt);
 				});
 			}
 		} else if (pkt.type === "win") {
-			startWinSequence(pkt.nickname);
+			finishGame(true, pkt.nickname);
 		}
 	}
 
@@ -961,14 +977,12 @@
 			pixel(12, -4, 2, 2, "#facc15");
 		}
 
-		// ARMS & PUNCH ANIMATION
+		// Arms and Punching Animation
 		if (punchActive) {
-			pixel(0, 10, 4, 6, r.suit);
-			pixel(0, 16, 4, 2, "#dbeafe");
-			// Extended punch arm
-			pixel(13, 8, 9, 4, r.suit);
-			pixel(22, 7, 5, 6, "#facc15");
-			pixel(27, 8, 3, 4, "#ffffff");
+			pixel(0, 8, 4, 7, r.suit);
+			pixel(13, 7, 10, 5, r.suit); // Extended punch fist
+			pixel(20, 6, 6, 7, "#facc15");
+			pixel(22, 8, 3, 3, "#ffffff");
 		} else {
 			const armY = airborne ? 6 : 10;
 			pixel(0, armY, 4, 7, r.suit);
@@ -977,12 +991,16 @@
 			pixel(13, armY + 5, 4, 2, "#dbeafe");
 		}
 
-		// TROPHY CELEBRATION POSE
+		// Holding Golden Trophy (Winner)
 		if (holdingTrophy) {
-			// Raising hands up
-			pixel(1, -4, 4, 10, r.suit);
-			pixel(12, -4, 4, 10, r.suit);
-			drawGoldenTrophy(context, 4 * scale, -24 * scale, scale * 1.15);
+			// Drawn above head
+			pixel(5, -18, 10, 4, "#fef08a"); // Cup Rim
+			pixel(6, -14, 8, 5, "#facc15"); // Cup Bowl
+			pixel(3, -15, 3, 4, "#fde047"); // Left Handle
+			pixel(14, -15, 3, 4, "#fde047"); // Right Handle
+			pixel(9, -9, 2, 5, "#ca8a04"); // Stem
+			pixel(6, -4, 8, 3, "#854d0e"); // Pedestal
+			pixel(7, -3, 6, 1, "#facc15");
 		}
 
 		if (invulnerable) {
@@ -990,38 +1008,6 @@
 			context.lineWidth = 1.5;
 			context.strokeRect(-2, -3, 22 * scale, 32 * scale);
 		}
-
-		context.restore();
-	}
-
-	function drawGoldenTrophy(context, x, y, scale = 1) {
-		context.save();
-		context.translate(x, y);
-
-		const p = (px, py, w, h, col) => {
-			context.fillStyle = col;
-			context.fillRect(px * scale, py * scale, w * scale, h * scale);
-		};
-
-		// Cup bowl
-		p(2, 0, 10, 2, "#fef08a"); // rim glow
-		p(3, 2, 8, 4, "#facc15");
-		p(4, 6, 6, 3, "#eab308");
-		p(5, 9, 4, 2, "#ca8a04");
-
-		// Handles
-		p(0, 1, 2, 5, "#ca8a04");
-		p(12, 1, 2, 5, "#ca8a04");
-		p(1, 1, 1, 1, "#facc15");
-		p(12, 1, 1, 1, "#facc15");
-
-		// Stem & Base
-		p(6, 11, 2, 3, "#ca8a04");
-		p(3, 14, 8, 2, "#a16207");
-		p(2, 16, 10, 2, "#713f12");
-
-		// Shine
-		p(4, 2, 2, 2, "#ffffff");
 
 		context.restore();
 	}
@@ -1075,6 +1061,7 @@
 		return clean || "PILOT";
 	}
 
+	// --- HOST ROOM ---
 	document.getElementById("create-room").addEventListener("click", () => {
 		Sfx.init();
 		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
@@ -1099,6 +1086,7 @@
 		});
 	});
 
+	// --- JOIN ROOM ---
 	document.getElementById("join-room").addEventListener("click", () => {
 		Sfx.init();
 		const code = document.getElementById("room-code").value.trim().toUpperCase();
@@ -1210,16 +1198,14 @@
 		document.getElementById("hud").style.display = "flex";
 		document.getElementById("touch-controls").style.display = "flex";
 		document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
-		document.getElementById("hud-room").textContent = `ROOM ${rig.roomCode || 'SOLO'}`;
+		document.getElementById("hud-room").textContent = `ROOM ${rig.roomCode}`;
 	}
 
 	function initDynamicWorld() {
 		platforms = [];
-		fallingBlocks = [];
-		particles = [];
-		punchEffects = [];
 		const floorY = ch - 46;
 
+		// Starting ground
 		platforms.push({
 			x: -500,
 			y: floorY,
@@ -1235,23 +1221,19 @@
 		currentDirection = Math.random() > 0.5 ? 1 : -1;
 		sameDirCount = 0;
 		lastJumpType = "";
-		summitPhase = false;
-		summitGoal = null;
-		summitCupPlaced = false;
 	}
 
+	// Authoritative hazard / platform generator
 	function spawnDynamicHazard() {
-		// Stop spawning when target reached
-		if (summitPhase || summitCupPlaced) return;
+		if (summitSpawned) return;
 		if (rig.networkMode === "MULTI" && !isHost) return;
 
 		const floorY = ch - 46;
-		const currentHeightAboveFloor = floorY - pathHeadY;
-		const currentMeters = Math.floor((currentHeightAboveFloor / TOTAL_ALTITUDE_PX) * TARGET_SUMMIT_ALTITUDE);
+		const summitY = floorY - SUMMIT_TOTAL_PX;
 
-		// If nearing 1000m, place the summit goal platform and lock hazard generation!
-		if (currentMeters >= TARGET_SUMMIT_ALTITUDE - 25) {
-			spawnSummitGoalBlock();
+		// Check if next platform reaches or surpasses 1000M altitude
+		if (pathHeadY <= summitY + 80) {
+			spawnSummitCupBlock(summitY);
 			return;
 		}
 
@@ -1271,29 +1253,29 @@
 
 		switch (chosenType) {
 			case "HIGH":
-				stepRise = Math.round(92 + Math.random() * 24);
+				stepRise = Math.round(90 + Math.random() * 22);
 				horizontalDistance = Math.round(30 + Math.random() * 38);
 				blockWidth = Math.round(58 + Math.random() * 18);
 				break;
 			case "LONG":
 				stepRise = Math.round(24 + Math.random() * 14);
-				horizontalDistance = Math.round(128 + Math.random() * 42);
+				horizontalDistance = Math.round(124 + Math.random() * 38);
 				blockWidth = Math.round(76 + Math.random() * 24);
 				break;
 			case "MICRO":
-				stepRise = Math.round(42 + Math.random() * 22);
-				horizontalDistance = Math.round(48 + Math.random() * 32);
+				stepRise = Math.round(44 + Math.random() * 20);
+				horizontalDistance = Math.round(48 + Math.random() * 30);
 				blockWidth = Math.round(44 + Math.random() * 14);
 				break;
 			case "DIVE":
-				stepRise = Math.round(-8 + Math.random() * 24);
-				horizontalDistance = Math.round(85 + Math.random() * 45);
+				stepRise = Math.round(-6 + Math.random() * 22);
+				horizontalDistance = Math.round(85 + Math.random() * 42);
 				blockWidth = Math.round(66 + Math.random() * 22);
 				break;
 			case "STANDARD":
 			default:
-				stepRise = Math.round(44 + Math.random() * 28);
-				horizontalDistance = Math.round(65 + Math.random() * 42);
+				stepRise = Math.round(46 + Math.random() * 26);
+				horizontalDistance = Math.round(65 + Math.random() * 40);
 				blockWidth = Math.round(68 + Math.random() * 26);
 				break;
 		}
@@ -1334,7 +1316,8 @@
 			h: h,
 			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)],
 			warningTime: diff.warningDuration,
-			type: "step"
+			type: "step",
+			isSummit: false
 		};
 
 		fallingBlocks.push({
@@ -1353,229 +1336,484 @@
 		}
 	}
 
-	function spawnSummitGoalBlock() {
-		summitPhase = true;
-		summitCupPlaced = true;
-
-		const floorY = ch - 46;
-		const finalTargetY = floorY - TOTAL_ALTITUDE_PX;
+	// Redesigned Summit Cup Goal at exactly 1000M atop a normal block
+	function spawnSummitCupBlock(summitY) {
+		summitSpawned = true;
+		const diff = DIFFICULTIES[rig.difficulty];
 		const blockWidth = 90;
-		const blockX = clamp(Math.round(cw / 2 - blockWidth / 2), 40, cw - blockWidth - 40);
+		const candidateX = clamp(Math.round(cw / 2 - blockWidth / 2), 40, cw - blockWidth - 40);
+		const targetY = summitY;
 
-		// Random colorful normal block style
-		const randomStyle = BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)];
-
-		summitGoal = {
-			x: blockX,
-			y: finalTargetY,
+		const blockData = {
+			id: "SUMMIT_CUP",
+			x: candidateX,
+			y: cameraY - 180,
+			targetY: targetY,
 			w: blockWidth,
 			h: 22,
-			style: randomStyle,
-			trophyTaken: false
+			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)], // Random color block
+			warningTime: diff.warningDuration,
+			type: "summit_cup",
+			isSummit: true
 		};
 
-		platforms.push({
-			x: summitGoal.x,
-			y: summitGoal.y,
-			w: summitGoal.w,
-			h: summitGoal.h,
-			style: summitGoal.style,
-			type: "summit_platform"
+		fallingBlocks.push({
+			...blockData,
+			vy: 0,
+			state: "WARN"
 		});
+
+		Sfx.warn();
 
 		if (rig.networkMode === "MULTI" && isHost) {
 			broadcastNet({
-				type: "spawn_summit_goal",
-				goal: summitGoal
+				type: "spawn_hazard",
+				block: blockData
 			});
 		}
 	}
 
 	function resetWorld() {
+		platforms = [];
+		fallingBlocks = [];
+		punchEffects = [];
+		particles = [];
+		remotePlayers = {};
+		replayBuffer.length = 0;
+
+		hazardTimer = 0;
+		cameraY = 0;
+
+		summitSpawned = false;
+		summitCup = null;
+
+		winnerName = "";
+		winGlow = 0;
+		bestMoment = null;
+
 		initDynamicWorld();
+	}
+
+	function startRun() {
+		Sfx.init();
+		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
+
+		if (rig.networkMode === "MULTI") {
+			document.getElementById("create-room").click();
+			return;
+		}
+
+		resetWorld();
+
 		const floorY = ch - 46;
 		player.x = cw / 2 - player.w / 2;
 		player.y = floorY - player.h;
 		player.vx = 0;
 		player.vy = 0;
+		player.facing = 1;
+		player.onGround = true;
+		player.jumpBuffer = 0;
+		player.coyote = 0;
+		player.walkTick = 0;
 		player.lives = 2;
-		player.onGround = false;
-		player.holdingTrophy = false;
-		player.invulnerableTimer = 0;
 		player.punchCooldown = 0;
 		player.punchTimer = 0;
+		player.invulnerableTimer = 0;
+		player.holdingTrophy = false;
 
-		cameraY = 0;
-		lavaY = floorY + 160;
-		lavaGrace = DIFFICULTIES[rig.difficulty].gracePeriod;
-		lavaLocked = false;
+		const diff = DIFFICULTIES[rig.difficulty];
+		lavaY = floorY + 220;
+		lavaGrace = diff.gracePeriod;
 
+		startTime = performance.now();
 		elapsed = 0;
 		altitude = 0;
-		maxAltitude = 0;
 		jumpCount = 0;
 		punchCount = 0;
-		bestMoment = null;
-		winnerName = "";
-		winAnimTimer = 0;
-		winWhiteout = 0;
-		hazardTimer = 0;
+
+		state = "PLAY";
+
+		document.getElementById("customizer").style.display = "none";
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("pod-overlay").style.display = "none";
+		document.getElementById("replay-indicator").style.display = "none";
+		document.getElementById("hud").style.display = "flex";
+		document.getElementById("touch-controls").style.display = "flex";
+		document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
+		document.getElementById("hud-room").textContent = "SOLO";
+
+		spawnDynamicHazard();
+		spawnDynamicHazard();
 	}
 
-	function startWinSequence(winner) {
-		winnerName = winner || rig.nickname;
-		state = "WIN_ANIM";
-		winAnimTimer = 0;
-		winWhiteout = 0;
-		player.holdingTrophy = true;
-		player.vx = 0;
-		player.vy = -3;
-		Sfx.trophyFanfare();
+	document.getElementById("launch").addEventListener("click", startRun);
 
-		// Create celebration particles around player
-		for (let i = 0; i < 40; i++) {
-			particles.push({
-				x: player.x + player.w / 2,
-				y: player.y - 10,
-				vx: (Math.random() - 0.5) * 8,
-				vy: -Math.random() * 7 - 2,
-				color: Math.random() > 0.5 ? "#facc15" : "#ffffff",
-				size: Math.random() * 4 + 2,
-				life: 60 + Math.random() * 30
-			});
-		}
+	function pressJump() {
+		if (state !== "PLAY") return;
+		player.jumpBuffer = 8;
 	}
 
-	function spawnSparks(x, y, color, count = 10) {
-		for (let i = 0; i < count; i++) {
-			particles.push({
-				x: x,
-				y: y,
-				vx: (Math.random() - 0.5) * 6,
-				vy: (Math.random() - 0.5) * 6,
-				color: color,
-				size: Math.random() * 3 + 1,
-				life: 25 + Math.random() * 15
-			});
-		}
-	}
-
-	// --- INPUTS ---
-	window.addEventListener("keydown", (e) => {
-		Sfx.init();
-		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
-		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
-		if (e.code === "ArrowUp" || e.code === "Space" || e.code === "KeyW") {
-			if (!keys.jump && state === "PLAY") player.jumpBuffer = 8;
-			keys.jump = true;
-		}
-		if (e.code === "KeyF" || e.code === "KeyE" || e.code === "KeyX") {
-			if (state === "PLAY") triggerPunch();
-		}
-		if (e.code === "Escape") {
-			if (state === "REPLAY") finishGame(false);
-		}
-	});
-
-	window.addEventListener("keyup", (e) => {
-		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
-		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
-		if (e.code === "ArrowUp" || e.code === "Space" || e.code === "KeyW") keys.jump = false;
-	});
-
-	function bindTouch(id, onDown, onUp) {
-		const el = document.getElementById(id);
-		el.addEventListener("touchstart", (e) => { e.preventDefault(); Sfx.init(); onDown(); });
-		el.addEventListener("touchend", (e) => { e.preventDefault(); onUp(); });
-		el.addEventListener("mousedown", (e) => { e.preventDefault(); Sfx.init(); onDown(); });
-		el.addEventListener("mouseup", (e) => { e.preventDefault(); onUp(); });
-	}
-
-	bindTouch("touch-left", () => keys.left = true, () => keys.left = false);
-	bindTouch("touch-right", () => keys.right = true, () => keys.right = false);
-	bindTouch("touch-jump", () => {
-		if (state === "PLAY") player.jumpBuffer = 8;
-		keys.jump = true;
-	}, () => keys.jump = false);
-	bindTouch("touch-punch", () => {
-		if (state === "PLAY") triggerPunch();
-	}, () => {});
-
-	document.getElementById("launch").addEventListener("click", () => {
-		Sfx.init();
-		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
-
-		if (rig.networkMode === "SINGLE") {
-			document.getElementById("customizer").style.display = "none";
-			resetWorld();
-			triggerStartCountdown();
-		} else {
-			setNetworkStatus("CREATE OR JOIN A ROOM FIRST!", "#ef4444");
-		}
-	});
-
-	function triggerPunch() {
+	function attemptPunch() {
+		if (state !== "PLAY") return;
 		if (player.punchCooldown > 0) return;
-		player.punchCooldown = 20;
-		player.punchTimer = 10;
+
+		player.punchCooldown = (rig.networkMode === "MULTI") ? 180 : 70; // Cooldown frames
+		player.punchTimer = 16;
 		punchCount++;
 		Sfx.punch();
 
-		const punchBox = {
-			x: player.facing > 0 ? player.x + player.w : player.x - 26,
-			y: player.y + 4,
-			w: 26,
-			h: 18
-		};
+		const px = player.x + (player.facing > 0 ? player.w + 6 : -26);
+		const py = player.y + 7;
 
 		punchEffects.push({
-			x: punchBox.x + punchBox.w / 2,
-			y: punchBox.y + punchBox.h / 2,
-			dir: player.facing,
+			x: px,
+			y: py,
+			facing: player.facing,
 			timer: 16
 		});
 
-		spawnSparks(punchBox.x + punchBox.w / 2, punchBox.y + punchBox.h / 2, "#facc15", 8);
+		// Punch shockwave particles
+		for (let i = 0; i < 6; i++) {
+			particles.push({
+				x: px + (player.facing > 0 ? 10 : 0),
+				y: py + 3,
+				vx: player.facing * (3 + Math.random() * 4),
+				vy: (Math.random() - 0.5) * 3,
+				life: 14 + Math.random() * 6,
+				color: "#facc15"
+			});
+		}
 
 		if (rig.networkMode === "MULTI") {
-			const pkt = {
+			const payload = {
 				type: "punch",
-				x: punchBox.x + punchBox.w / 2,
-				y: punchBox.y + punchBox.h / 2,
-				dir: player.facing
+				room: rig.roomCode,
+				peerId: myPeerId,
+				x: px,
+				y: py,
+				facing: player.facing
 			};
-			if (isHost) broadcastNet(pkt);
-			else sendToHostNet(pkt);
+
+			if (isHost) broadcastNet(payload);
+			else sendToHostNet(payload);
+
+			for (const id in remotePlayers) {
+				const rp = remotePlayers[id];
+				if (Math.abs(rp.x - px) < 32 && Math.abs(rp.y - py) < 26) {
+					bestMoment = {
+						by: rig.nickname,
+						desc: `Savage Punch against ${rp.nickname} at ${altitude}M!`
+					};
+				}
+			}
 		}
 	}
 
-	// --- GAME LOOP ---
-	function update(dt) {
-		if (state === "COUNTDOWN") {
-			countdownTimer -= dt;
-			if (countdownTimer <= 0) {
-				state = "PLAY";
-				startTime = performance.now();
+	function bindTouch(id, down, up = () => {}) {
+		const el = document.getElementById(id);
+		el.addEventListener("pointerdown", e => {
+			e.preventDefault();
+			Sfx.init();
+			try { el.setPointerCapture(e.pointerId); } catch (_) {}
+			down();
+		});
+		el.addEventListener("pointerup", e => { e.preventDefault(); up(); });
+		el.addEventListener("pointercancel", up);
+		el.addEventListener("lostpointercapture", up);
+	}
+
+	bindTouch("touch-left", () => { if (state === "PLAY") keys.left = true; }, () => keys.left = false);
+	bindTouch("touch-right", () => { if (state === "PLAY") keys.right = true; }, () => keys.right = false);
+	bindTouch("touch-jump", pressJump);
+	bindTouch("touch-punch", attemptPunch);
+
+	window.addEventListener("keydown", e => {
+		if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
+		if (state !== "PLAY") {
+			if (e.code === "KeyR" && (state === "OVER" || state === "WIN")) startRun();
+			if (e.code === "Escape" && (state === "REPLAY" || state === "OVER")) {
+				if (state === "REPLAY") exitReplay();
+				else startInGameReplay();
 			}
 			return;
 		}
 
-		if (state === "WIN_ANIM") {
-			winAnimTimer += dt;
-			// Whiteout glow ramps up
-			winWhiteout = clamp(winAnimTimer / 1.5, 0, 1);
+		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+		if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+			if (!keys.jump) pressJump();
+			keys.jump = true;
+		}
+		if (e.code === "KeyF" || e.code === "KeyE") {
+			if (!keys.punch) attemptPunch();
+			keys.punch = true;
+		}
+	});
 
-			// Sparkles continue floating
-			particles.forEach(p => {
-				p.x += p.vx;
-				p.y += p.vy;
-				p.vy += 0.1;
-				p.life--;
+	window.addEventListener("keyup", e => {
+		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+		if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") keys.jump = false;
+		if (e.code === "KeyF" || e.code === "KeyE") keys.punch = false;
+	});
+
+	function createParticles(x, y, color, count = 8) {
+		for (let i = 0; i < count; i++) {
+			particles.push({
+				x, y,
+				vx: (Math.random() - 0.5) * 5,
+				vy: -Math.random() * 4 - 1,
+				life: 25 + Math.random() * 15,
+				color
 			});
-			particles = particles.filter(p => p.life > 0);
+		}
+	}
 
-			if (winAnimTimer >= 2.0) {
-				finishGame(true, winnerName);
+	function loseLife(reason) {
+		if (state !== "PLAY") return;
+		if (player.invulnerableTimer > 0) return;
+
+		player.lives--;
+
+		if (player.lives > 0) {
+			Sfx.respawn();
+			createParticles(player.x, player.y, "#ef4444", 25);
+
+			let safePlatform = null;
+			let minSafeY = -Infinity;
+
+			for (const p of platforms) {
+				if (p.y < (lavaY - 55)) {
+					if (p.y > minSafeY) {
+						minSafeY = p.y;
+						safePlatform = p;
+					}
+				}
+			}
+
+			if (safePlatform) {
+				player.x = clamp(safePlatform.x + safePlatform.w / 2 - player.w / 2, 10, cw - player.w - 10);
+				player.y = safePlatform.y - player.h - 8;
+			} else {
+				player.x = cw / 2 - player.w / 2;
+				player.y = lavaY - 140;
+			}
+
+			player.vx = 0;
+			player.vy = -4.5;
+			player.invulnerableTimer = 150;
+			player.coyote = 0;
+			player.jumpBuffer = 0;
+
+			document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
+			createParticles(player.x, player.y, "#38bdf8", 20);
+			return;
+		}
+
+		finishGame(false, reason);
+	}
+
+	function triggerSummitPickup(winner) {
+		if (state !== "PLAY") return;
+		state = "WINNING_ANIM";
+		player.holdingTrophy = true;
+		winnerName = winner || rig.nickname;
+		winGlow = 0;
+
+		Sfx.pickupTrophy();
+		createParticles(player.x + player.w / 2, player.y, "#facc15", 35);
+		createParticles(player.x + player.w / 2, player.y - 12, "#ffffff", 20);
+
+		if (rig.networkMode === "MULTI") {
+			const winPkt = { type: "win", room: rig.roomCode, peerId: myPeerId, nickname: winnerName };
+			if (isHost) broadcastNet(winPkt);
+			else sendToHostNet(winPkt);
+		}
+	}
+
+	function finishGame(won, winnerOrReason = "") {
+		if (won) {
+			if (state !== "WINNING_ANIM" && state !== "WIN") {
+				triggerSummitPickup(winnerOrReason);
+			}
+		} else {
+			state = "OVER";
+			Sfx.die();
+			showGameOverModal(winnerOrReason);
+		}
+	}
+
+	function showGameOverModal(reason) {
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+		document.getElementById("result-title").textContent = "ASCENT OVER";
+		document.getElementById("result-copy").textContent = `${reason}\nAltitude Reached: ${altitude} / 1000 M\nTime: ${formatTime(elapsed)}`;
+		document.getElementById("scoreboard").style.display = "none";
+		document.getElementById("highlight-box").style.display = "none";
+		document.getElementById("overlay").style.display = "flex";
+	}
+
+	function showWinModal() {
+		state = "WIN";
+		Sfx.win();
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+		document.getElementById("result-title").textContent = "SUMMIT CONQUERED!";
+		document.getElementById("result-copy").textContent = `VICTOR: ${winnerName}\nSummit Reached: 1000 M\nTime: ${formatTime(elapsed)}\nTotal Jumps: ${jumpCount}\nPunches Thrown: ${punchCount}`;
+
+		// Multiplayer Scoreboard & Altitude Records
+		const board = document.getElementById("scoreboard");
+		if (rig.networkMode === "MULTI") {
+			board.style.display = "flex";
+			board.innerHTML = "";
+
+			const allCrew = [
+				{ name: rig.nickname, alt: altitude, isWinner: winnerName === rig.nickname, time: formatTime(elapsed) }
+			];
+
+			for (const id in remotePlayers) {
+				const rp = remotePlayers[id];
+				allCrew.push({
+					name: rp.nickname,
+					alt: rp.altitude || 0,
+					isWinner: winnerName === rp.nickname,
+					time: formatTime(elapsed)
+				});
+			}
+
+			allCrew.sort((a, b) => b.alt - a.alt);
+
+			allCrew.forEach((entry, idx) => {
+				const row = document.createElement("div");
+				row.className = `score-row ${entry.isWinner ? 'win' : ''}`;
+				row.innerHTML = `
+					<span>#${idx + 1} ${entry.name} ${entry.isWinner ? '👑' : ''}</span>
+					<span>${entry.alt} / 1000 M (${entry.time})</span>
+				`;
+				board.appendChild(row);
+			});
+		} else {
+			board.style.display = "none";
+		}
+
+		const hb = document.getElementById("highlight-box");
+		if (bestMoment) {
+			hb.style.display = "block";
+			hb.textContent = `HIGHLIGHT PLAY [${bestMoment.by}]: ${bestMoment.desc}`;
+		} else {
+			hb.style.display = "block";
+			hb.textContent = `HIGHLIGHT PLAY [${winnerName}]: Flawless 1000M Summit Ascension!`;
+		}
+
+		document.getElementById("overlay").style.display = "flex";
+	}
+
+	function startInGameReplay() {
+		if (replayBuffer.length === 0) return;
+		state = "REPLAY";
+		replayIndex = 0;
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("replay-indicator").style.display = "block";
+	}
+
+	function exitReplay() {
+		document.getElementById("replay-indicator").style.display = "none";
+		document.getElementById("overlay").style.display = "flex";
+		state = (altitude >= 1000) ? "WIN" : "OVER";
+	}
+
+	document.getElementById("btn-replay").addEventListener("click", startInGameReplay);
+	document.getElementById("replay-indicator").addEventListener("click", exitReplay);
+
+	document.getElementById("retry").addEventListener("click", () => {
+		if (rig.networkMode === "MULTI") location.reload();
+		else startRun();
+	});
+
+	document.getElementById("back-menu").addEventListener("click", () => {
+		state = "MENU";
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("customizer").style.display = "flex";
+		document.getElementById("pod-overlay").style.display = "none";
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+	});
+
+	function formatTime(sec) {
+		const m = Math.floor(sec / 60).toString().padStart(2, "0");
+		const s = Math.floor(sec % 60).toString().padStart(2, "0");
+		return `${m}:${s}`;
+	}
+
+	function recordReplayFrame() {
+		if (state !== "PLAY" && state !== "WINNING_ANIM") return;
+
+		replayBuffer.push({
+			player: {
+				x: player.x,
+				y: player.y,
+				facing: player.facing,
+				airborne: !player.onGround,
+				walkTick: player.walkTick,
+				holdingTrophy: player.holdingTrophy,
+				invulnerable: player.invulnerableTimer > 0,
+				punchActive: player.punchTimer > 0
+			},
+			cameraY: cameraY,
+			lavaY: lavaY,
+			platforms: platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h, style: p.style, type: p.type })),
+			fallingBlocks: fallingBlocks.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h, style: b.style, state: b.state, targetY: b.targetY, type: b.type })),
+			particles: particles.map(pt => ({ x: pt.x, y: pt.y, color: pt.color }))
+		});
+
+		if (replayBuffer.length > MAX_REPLAY_FRAMES) {
+			replayBuffer.shift();
+		}
+	}
+
+	function boxesIntersect(ax, ay, aw, ah, bx, by, bw, bh) {
+		return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+	}
+
+	function update(dt) {
+		if (state === "REPLAY") {
+			replayIndex++;
+			if (replayIndex >= replayBuffer.length) {
+				replayIndex = 0;
+			}
+			return;
+		}
+
+		if (state === "COUNTDOWN") {
+			countdownTimer -= 0.016 * dt;
+			if (countdownTimer <= 0) {
+				state = "PLAY";
+				startTime = performance.now();
+				const diff = DIFFICULTIES[rig.difficulty];
+				lavaY = (ch - 46) + 220;
+				lavaGrace = diff.gracePeriod;
+
+				if (rig.networkMode === "SINGLE" || isHost) {
+					spawnDynamicHazard();
+					spawnDynamicHazard();
+				}
+			}
+			return;
+		}
+
+		// Winning sequence: Gradual full-screen white glow then transition
+		if (state === "WINNING_ANIM") {
+			winGlow += 0.018 * dt;
+			player.vy = Math.min(6, player.vy + 0.25 * dt);
+			player.y += player.vy * dt;
+
+			// Particles trail for trophy
+			if (Math.random() < 0.6) {
+				createParticles(player.x + 9 + (Math.random() - 0.5) * 14, player.y - 12, "#fde047", 2);
+			}
+
+			if (winGlow >= 1.05) {
+				showWinModal();
 			}
 			return;
 		}
@@ -1583,489 +1821,534 @@
 		if (state !== "PLAY") return;
 
 		elapsed = (performance.now() - startTime) / 1000;
-		const floorY = ch - 46;
-		const currentHeightAboveFloor = floorY - (player.y + player.h);
-		altitude = Math.max(0, Math.floor((currentHeightAboveFloor / TOTAL_ALTITUDE_PX) * TARGET_SUMMIT_ALTITUDE));
-		if (altitude > maxAltitude) maxAltitude = altitude;
+		document.getElementById("hud-time").textContent = formatTime(elapsed);
 
-		// UPDATE TIMERS
-		if (player.jumpBuffer > 0) player.jumpBuffer--;
-		if (player.coyote > 0) player.coyote--;
-		if (player.punchCooldown > 0) player.punchCooldown--;
-		if (player.punchTimer > 0) player.punchTimer--;
-		if (player.invulnerableTimer > 0) player.invulnerableTimer--;
+		const diff = DIFFICULTIES[rig.difficulty];
 
-		// HORIZONTAL MOVEMENT
-		const accel = 0.55;
-		const maxSpeed = 3.6;
-		const friction = 0.78;
-
-		if (keys.left) {
-			player.vx -= accel;
-			player.facing = -1;
-			player.walkTick++;
-		} else if (keys.right) {
-			player.vx += accel;
-			player.facing = 1;
-			player.walkTick++;
-		} else {
-			player.vx *= friction;
+		// Authoritative Timer: Only Host or Singleplayer spawns upcoming blocks
+		if (!summitSpawned && (rig.networkMode === "SINGLE" || isHost)) {
+			hazardTimer += dt;
+			if (hazardTimer >= diff.hazardInterval && fallingBlocks.length < 3) {
+				hazardTimer = 0;
+				spawnDynamicHazard();
+			}
 		}
-		player.vx = clamp(player.vx, -maxSpeed, maxSpeed);
 
-		// GRAVITY & JUMP
-		const gravity = 0.42;
-		player.vy += gravity;
-		if (player.vy > 9.5) player.vy = 9.5;
+		if (player.invulnerableTimer > 0) player.invulnerableTimer -= dt;
+		if (player.punchCooldown > 0) player.punchCooldown -= dt;
+		if (player.punchTimer > 0) player.punchTimer -= dt;
+
+		if (player.onGround) player.coyote = 7;
+		else player.coyote = Math.max(0, player.coyote - dt);
+
+		player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
 
 		if (player.jumpBuffer > 0 && player.coyote > 0) {
-			player.vy = -7.8;
+			player.vy = -12.4;
+			player.onGround = false;
 			player.jumpBuffer = 0;
 			player.coyote = 0;
-			player.onGround = false;
 			jumpCount++;
 			Sfx.jump();
+
+			if (!bestMoment && altitude > 500) {
+				bestMoment = { by: rig.nickname, desc: `Clutch high-altitude jump at ${altitude}M!` };
+			}
 		}
 
-		// PLAYER RECT
-		let px = player.x + player.vx;
-		let py = player.y + player.vy;
+		const speed = 4.4;
+		if (keys.left && !keys.right) {
+			player.vx = -speed;
+			player.facing = -1;
+			player.walkTick += dt;
+		} else if (keys.right && !keys.left) {
+			player.vx = speed;
+			player.facing = 1;
+			player.walkTick += dt;
+		} else {
+			player.vx *= Math.pow(0.72, dt);
+			if (Math.abs(player.vx) < 0.15) player.vx = 0;
+			player.walkTick = 0;
+		}
 
-		// WORLD BOUNDARIES
-		if (px < 0) { px = 0; player.vx = 0; }
-		if (px + player.w > cw) { px = cw - player.w; player.vx = 0; }
+		// MULTIPLAYER HEAD-BOUNCE MECHANIC
+		if (rig.networkMode === "MULTI") {
+			for (const id in remotePlayers) {
+				const rp = remotePlayers[id];
+				// Check if player lands onto a teammate's head
+				const playerBottom = player.y + player.h;
+				const teammateTop = rp.y;
+				const isHorizontallyAligned = (player.x + player.w > rp.x + 3) && (player.x < rp.x + 15);
 
-		// PLATFORM COLLISIONS
+				if (isHorizontallyAligned && player.vy > 0 && playerBottom >= teammateTop && playerBottom <= teammateTop + 10) {
+					// Bounce upward with boost
+					player.y = teammateTop - player.h - 1;
+					player.vy = -13.2; // Extra head-bounce boost
+					player.coyote = 0;
+					player.jumpBuffer = 0;
+					Sfx.headBounce();
+					createParticles(player.x + player.w / 2, playerBottom, "#38bdf8", 12);
+
+					// Knock teammate modestly in a random direction
+					const nudgeDir = Math.random() > 0.5 ? 1 : -1;
+					const bumpPkt = {
+						type: "head_bump",
+						targetId: id,
+						nudgeDir
+					};
+					if (isHost) broadcastNet(bumpPkt);
+					else sendToHostNet(bumpPkt);
+
+					bestMoment = { by: rig.nickname, desc: `Head-bounced on ${rp.nickname} for an altitude launch!` };
+				}
+			}
+		}
+
+		// AXIS SEPARATED SOLID COLLISION: HORIZONTAL (X-AXIS)
+		player.x += player.vx * dt;
+		player.x = clamp(player.x, 0, cw - player.w);
+
+		for (const p of platforms) {
+			if (boxesIntersect(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+				if (player.vx > 0) {
+					player.x = p.x - player.w;
+					player.vx = 0;
+				} else if (player.vx < 0) {
+					player.x = p.x + p.w;
+					player.vx = 0;
+				}
+			}
+		}
+
+		// AXIS SEPARATED SOLID COLLISION: VERTICAL (Y-AXIS)
+		player.vy = Math.min(13, player.vy + 0.40 * dt);
+		player.y += player.vy * dt;
 		player.onGround = false;
-		platforms.forEach(plat => {
-			if (px + player.w > plat.x && px < plat.x + plat.w) {
-				// Landing on top
-				if (player.y + player.h <= plat.y && py + player.h >= plat.y) {
-					py = plat.y - player.h;
+
+		for (const p of platforms) {
+			// Check collision with Summit Cup Trophy on top of platform
+			if (p.type === "summit_cup") {
+				const trophyBox = { x: p.x + p.w / 2 - 12, y: p.y - 24, w: 24, h: 24 };
+				if (boxesIntersect(player.x, player.y, player.w, player.h, trophyBox.x, trophyBox.y, trophyBox.w, trophyBox.h)) {
+					triggerSummitPickup(rig.nickname);
+					return;
+				}
+			}
+
+			if (boxesIntersect(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+				if (player.vy >= 0) {
+					player.y = p.y - player.h;
 					player.vy = 0;
 					player.onGround = true;
-					player.coyote = 6;
-				}
-				// Head hit ceiling
-				else if (player.y >= plat.y + plat.h && py <= plat.y + plat.h) {
-					py = plat.y + plat.h;
+					Sfx.land();
+
+					// If landing directly on the summit cup platform
+					if (p.type === "summit_cup") {
+						triggerSummitPickup(rig.nickname);
+						return;
+					}
+				} else if (player.vy < 0) {
+					player.y = p.y + p.h;
 					player.vy = 0;
 					Sfx.headHit();
 				}
 			}
-		});
-
-		// MULTIPLAYER HEAD-BOUNCE MECHANIC
-		if (rig.networkMode === "MULTI") {
-			Object.keys(remotePlayers).forEach(pId => {
-				const mate = remotePlayers[pId];
-				const mateW = 18;
-				const mateH = 27;
-
-				if (px + player.w > mate.x && px < mate.x + mateW) {
-					// Bouncing on mate's head!
-					if (player.y + player.h <= mate.y + 6 && py + player.h >= mate.y) {
-						py = mate.y - player.h;
-						player.vy = -8.5; // Jump Boost!
-						player.onGround = false;
-						Sfx.bounce();
-
-						// Random push direction for teammate
-						const pushDir = Math.random() > 0.5 ? 1 : -1;
-						const bumpPkt = {
-							type: "head_bumped",
-							targetId: pId,
-							pushDir: pushDir
-						};
-						if (isHost) broadcastNet(bumpPkt);
-						else sendToHostNet(bumpPkt);
-
-						spawnSparks(px + player.w / 2, mate.y, "#38bdf8", 12);
-					}
-				}
-			});
 		}
 
-		player.x = px;
-		player.y = py;
+		// Falling Blocks & Head Crush Collision
+		for (let i = fallingBlocks.length - 1; i >= 0; i--) {
+			const b = fallingBlocks[i];
 
-		// SUMMIT TROPHY PICKUP CHECK
-		if (summitGoal && !summitGoal.trophyTaken) {
-			const cupX = summitGoal.x + summitGoal.w / 2 - 8;
-			const cupY = summitGoal.y - 18;
-			const cupW = 16;
-			const cupH = 18;
-
-			if (player.x + player.w > cupX && player.x < cupX + cupW &&
-				player.y + player.h > cupY && player.y < cupY + cupH) {
-				summitGoal.trophyTaken = true;
-
-				if (rig.networkMode === "MULTI") {
-					const winPkt = { type: "win", nickname: rig.nickname };
-					if (isHost) broadcastNet(winPkt);
-					else sendToHostNet(winPkt);
-				}
-
-				startWinSequence(rig.nickname);
-				return;
-			}
-		}
-
-		// HAZARD SPAWNER TICK
-		hazardTimer++;
-		const diff = DIFFICULTIES[rig.difficulty];
-		if (hazardTimer >= diff.hazardInterval) {
-			hazardTimer = 0;
-			spawnDynamicHazard();
-		}
-
-		// UPDATE FALLING HAZARDS
-		fallingBlocks.forEach(b => {
 			if (b.state === "WARN") {
-				b.warningTime--;
+				b.warningTime -= dt;
 				if (b.warningTime <= 0) {
 					b.state = "FALL";
 					b.vy = diff.fallSpeed;
 				}
-			} else if (b.state === "FALL") {
-				b.y += b.vy;
-				// Crush player check
-				if (b.y + b.h >= player.y && b.y < player.y + player.h &&
-					player.x + player.w > b.x && player.x < b.x + b.w && player.invulnerableTimer <= 0) {
-					triggerPlayerDeath("CRUSHED BY COLLAPSING SECTOR BLOCK");
-				}
+				continue;
+			}
 
-				// Settle into a permanent platform
-				if (b.y >= b.targetY) {
-					b.y = b.targetY;
-					b.state = "SETTLED";
-					platforms.push({
-						x: b.x,
-						y: b.y,
-						w: b.w,
-						h: b.h,
-						style: b.style,
-						type: b.type
-					});
-					Sfx.settle();
+			b.vy = Math.min(15, b.vy + 0.38 * dt);
+			b.y += b.vy * dt;
+
+			const overlapX = (player.x + player.w > b.x + 3) && (player.x < b.x + b.w - 3);
+			if (overlapX && b.vy > 0 && player.invulnerableTimer <= 0) {
+				if (b.y + b.h >= player.y && b.y <= player.y + player.h * 0.5) {
+					Sfx.crush();
+					createParticles(player.x + player.w / 2, player.y + 4, "#ef4444", 25);
+					loseLife("CRUSHED BY INCOMING BLOCK!");
+					return;
 				}
 			}
-		});
 
-		fallingBlocks = fallingBlocks.filter(b => b.state !== "SETTLED");
-
-		// LAVA MECHANIC
-		if (lavaGrace > 0) lavaGrace--;
-		else {
-			lavaY -= diff.baseLavaSpeed;
+			if (b.y >= b.targetY) {
+				b.y = b.targetY;
+				const settled = {
+					x: b.x,
+					y: b.y,
+					w: b.w,
+					h: b.h,
+					style: b.style,
+					type: b.type,
+					isSummit: b.isSummit || false
+				};
+				platforms.push(settled);
+				if (b.isSummit) summitCup = settled;
+				fallingBlocks.splice(i, 1);
+				Sfx.settle();
+				createParticles(b.x + b.w / 2, b.y, b.style.top, 8);
+			}
 		}
 
-		if (player.y + player.h >= lavaY && player.invulnerableTimer <= 0) {
-			triggerPlayerDeath("SUBMERGED IN SURGE THERMAL CORE");
+		// Dynamic Lava Mechanics
+		if (lavaGrace > 0) {
+			lavaGrace -= dt;
+		} else {
+			let currentLavaSpeed = diff.baseLavaSpeed;
+			const distFromPlayer = lavaY - (player.y + player.h);
+
+			if (distFromPlayer > 480) {
+				currentLavaSpeed += (distFromPlayer - 480) * 0.004;
+			}
+
+			lavaY -= currentLavaSpeed * dt;
 		}
 
-		// CAMERA TRACKING
-		const targetCamY = player.y - ch * 0.58;
-		cameraY += (targetCamY - cameraY) * 0.12;
+		// Lava Death Check
+		if (player.y + player.h >= lavaY) {
+			if (player.invulnerableTimer <= 0) {
+				loseLife("Engulfed by blazing lava.");
+				return;
+			} else {
+				player.vy = -7.5;
+			}
+		}
 
-		// UPDATE PARTICLES & EFFECTS
-		particles.forEach(p => {
-			p.x += p.vx;
-			p.y += p.vy;
-			p.life--;
-		});
-		particles = particles.filter(p => p.life > 0);
-
-		punchEffects.forEach(e => e.timer--);
-		punchEffects = punchEffects.filter(e => e.timer > 0);
-
-		// HUD UPDATES
+		const floorY = ch - 46;
+		const climbedDist = floorY - player.y;
+		altitude = clamp(Math.round((climbedDist / SUMMIT_TOTAL_PX) * SUMMIT_TARGET_ALTITUDE), 0, SUMMIT_TARGET_ALTITUDE);
 		document.getElementById("hud-altitude").textContent = `${altitude} / 1000 M`;
-		const mins = Math.floor(elapsed / 60).toString().padStart(2, "0");
-		const secs = Math.floor(elapsed % 60).toString().padStart(2, "0");
-		document.getElementById("hud-time").textContent = `${mins}:${secs}`;
 
-		// MULTIPLAYER SYNC TICK
+		for (let i = particles.length - 1; i >= 0; i--) {
+			const pt = particles[i];
+			pt.x += pt.vx * dt;
+			pt.y += pt.vy * dt;
+			pt.life -= dt;
+			if (pt.life <= 0) particles.splice(i, 1);
+		}
+
+		for (let i = punchEffects.length - 1; i >= 0; i--) {
+			punchEffects[i].timer -= dt;
+			if (punchEffects[i].timer <= 0) punchEffects.splice(i, 1);
+		}
+
+		const targetCam = player.y - ch * 0.58;
+		cameraY += (targetCam - cameraY) * Math.min(1, 0.14 * dt);
+
+		recordReplayFrame();
+
+		// Multiplayer P2P Sync
 		if (rig.networkMode === "MULTI") {
-			const myPkt = {
+			const statePkt = {
 				type: "state",
+				room: rig.roomCode,
 				peerId: myPeerId,
 				nickname: rig.nickname,
-				x: player.x,
-				y: player.y,
-				vx: player.vx,
-				vy: player.vy,
+				x: Math.round(player.x),
+				y: Math.round(player.y),
 				facing: player.facing,
 				airborne: !player.onGround,
-				walkTick: player.walkTick,
+				walkTick: Math.floor(player.walkTick),
 				lives: player.lives,
 				altitude: altitude,
+				punchTimer: player.punchTimer,
 				invulnerable: player.invulnerableTimer > 0,
-				rig: rig
+				holdingTrophy: player.holdingTrophy,
+				rig
 			};
-			if (isHost) broadcastNet(myPkt);
-			else sendToHostNet(myPkt);
+
+			if (isHost) broadcastNet(statePkt);
+			else sendToHostNet(statePkt);
 		}
 	}
 
-	function triggerPlayerDeath(reason) {
-		player.lives--;
-		document.getElementById("hud-lives").textContent = `LIVES: ${Math.max(0, player.lives)}`;
-		Sfx.die();
+	function drawBlock(b) {
+		const s = b.style || BLOCK_STYLES[0];
+		const x = Math.round(b.x);
+		const y = Math.round(b.y);
+		const w = Math.round(b.w);
+		const h = Math.round(b.h);
 
-		if (player.lives > 0) {
-			// Respawn on highest available platform beneath player
-			player.invulnerableTimer = 120;
-			const safePlat = platforms.slice().reverse().find(p => p.y > player.y + 30) || platforms[0];
-			player.x = safePlat.x + safePlat.w / 2 - player.w / 2;
-			player.y = safePlat.y - player.h - 10;
-			player.vx = 0;
-			player.vy = -2;
-			Sfx.respawn();
-		} else {
-			finishGame(false, reason);
+		ctx.fillStyle = s.side;
+		ctx.fillRect(x + 2, y + 3, w, h);
+
+		ctx.fillStyle = s.body;
+		ctx.fillRect(x, y, w, h - 2);
+
+		ctx.fillStyle = s.edge;
+		ctx.fillRect(x, y, w, 3);
+		ctx.fillRect(x, y, 3, h - 2);
+
+		ctx.fillStyle = s.top;
+		ctx.fillRect(x + 3, y + 2, w - 6, 2);
+
+		if (s.pattern === "circuits") {
+			ctx.fillStyle = "#bae6fd";
+			ctx.fillRect(x + 8, y + 6, 3, 3);
+			ctx.fillRect(x + 11, y + 7, 10, 2);
+		} else if (s.pattern === "cracks") {
+			ctx.fillStyle = "#7c2d12";
+			ctx.fillRect(x + 8, y + 5, 2, h - 8);
+			ctx.fillRect(x + 10, y + 8, 8, 2);
+		} else if (s.pattern === "crystals") {
+			ctx.fillStyle = "#f5d0fe";
+			ctx.fillRect(x + w / 2 - 2, y + 5, 4, 6);
+		} else if (s.pattern === "leaves") {
+			ctx.fillStyle = "#86efac";
+			ctx.fillRect(x + 6, y + 5, 6, 3);
+		} else if (s.pattern === "rivets") {
+			ctx.fillStyle = "#fef3c7";
+			ctx.fillRect(x + 6, y + 6, 3, 3);
+			ctx.fillRect(x + w - 9, y + 6, 3, 3);
+		}
+
+		// RENDER GOLDEN TROPHY ON SUMMIT CUP PLATFORM
+		if (b.type === "summit_cup") {
+			drawSummitTrophy(x + w / 2, y);
 		}
 	}
 
-	function finishGame(victory, details) {
-		state = victory ? "WIN" : "OVER";
-		document.getElementById("overlay").style.display = "flex";
+	function drawSummitTrophy(centerX, topY) {
+		const bob = Math.sin(performance.now() / 180) * 3;
+		const ty = topY - 24 + bob;
+		const tx = centerX - 10;
 
-		const title = document.getElementById("result-title");
-		const copy = document.getElementById("result-copy");
-		const multContainer = document.getElementById("mult-stats-container");
-		multContainer.innerHTML = "";
+		// Outer Trophy Glow
+		ctx.fillStyle = "rgba(250, 204, 21, 0.22)";
+		ctx.beginPath();
+		ctx.arc(centerX, ty + 10, 18, 0, Math.PI * 2);
+		ctx.fill();
 
-		const mins = Math.floor(elapsed / 60).toString().padStart(2, "0");
-		const secs = Math.floor(elapsed % 60).toString().padStart(2, "0");
+		// Pixel Trophy Details
+		ctx.fillStyle = "#fef08a"; // Lip
+		ctx.fillRect(tx + 2, ty, 16, 4);
 
-		if (victory) {
-			title.textContent = "🏆 SUMMIT CONQUERED!";
-			title.style.color = "var(--gold)";
-			copy.textContent = `PILOT [${details || rig.nickname}] CLAIMED THE SUMMIT TROPHY!\nAscent Time: ${mins}:${secs} | Alt: 1000M`;
-		} else {
-			title.textContent = "MISSION ABORTED";
-			title.style.color = "var(--red)";
-			copy.textContent = `${details || 'SECTOR COLLAPSED'}\nReached: ${maxAltitude}M | Time: ${mins}:${secs}`;
-		}
+		ctx.fillStyle = "#facc15"; // Bowl
+		ctx.fillRect(tx + 4, ty + 4, 12, 8);
 
-		// RENDER MULTIPLAYER ALTITUDE LEADERBOARD
-		if (rig.networkMode === "MULTI") {
-			let members = [
-				{ name: rig.nickname + " (YOU)", alt: maxAltitude, lives: player.lives, isMe: true }
-			];
+		ctx.fillStyle = "#fde047"; // Handles
+		ctx.fillRect(tx, ty + 2, 4, 6);
+		ctx.fillRect(tx + 16, ty + 2, 4, 6);
 
-			Object.keys(remotePlayers).forEach(pId => {
-				const r = remotePlayers[pId];
-				members.push({
-					name: r.nickname,
-					alt: r.altitude || 0,
-					lives: r.lives,
-					isMe: false
-				});
-			});
+		ctx.fillStyle = "#ca8a04"; // Stem
+		ctx.fillRect(tx + 8, ty + 12, 4, 6);
 
-			members.sort((a, b) => b.alt - a.alt);
+		ctx.fillStyle = "#713f12"; // Pedestal
+		ctx.fillRect(tx + 3, ty + 18, 14, 5);
 
-			let tableHtml = `
-				<div class="label" style="text-align: left; margin: 10px 0 4px 0; color: var(--cyan);">CREW TELEMETRY & RECORDS:</div>
-				<table class="leaderboard-table">
-					<tr>
-						<th>CREW MEMBER</th>
-						<th>MAX ALTITUDE</th>
-						<th>STATUS</th>
-					</tr>
-			`;
-
-			members.forEach(m => {
-				tableHtml += `
-					<tr style="${m.isMe ? 'background: #1e293b;' : ''}">
-						<td>${m.name}</td>
-						<td style="color: var(--gold); font-weight: bold;">${m.alt} M</td>
-						<td style="color: ${m.lives > 0 ? 'var(--green)' : 'var(--red)'};">${m.lives > 0 ? 'ACTIVE' : 'FALLEN'}</td>
-					</tr>
-				`;
-			});
-
-			tableHtml += `</table>`;
-			multContainer.innerHTML = tableHtml;
+		ctx.fillStyle = "#ffffff"; // Sparkle
+		if (Math.floor(performance.now() / 250) % 2 === 0) {
+			ctx.fillRect(tx + 5, ty + 2, 3, 3);
 		}
 	}
 
-	document.getElementById("retry").addEventListener("click", () => {
-		document.getElementById("overlay").style.display = "none";
-		resetWorld();
-		triggerStartCountdown();
-	});
+	function drawLavaAt(lY) {
+		ctx.fillStyle = "#7f1d1d";
+		ctx.fillRect(-200, lY, cw + 400, ch + 1200);
 
-	document.getElementById("back-menu").addEventListener("click", () => {
-		document.getElementById("overlay").style.display = "none";
-		document.getElementById("hud").style.display = "none";
-		document.getElementById("touch-controls").style.display = "none";
-		document.getElementById("customizer").style.display = "flex";
-		state = "MENU";
-	});
+		ctx.fillStyle = "#ef4444";
+		ctx.fillRect(-200, lY, cw + 400, 8);
 
-	// --- RENDERING PIPELINE ---
+		ctx.fillStyle = "#f97316";
+		ctx.fillRect(-200, lY, cw + 400, 3);
+
+		ctx.fillStyle = "#facc15";
+		for (let x = -200; x < cw + 200; x += 44) {
+			const pulse = Math.floor((performance.now() / 130 + x) % 7);
+			ctx.fillRect(x + pulse, lY - 5, 14, 5);
+		}
+	}
+
+	function drawAmongUsPod() {
+		const floorY = ch - 46;
+		const podW = 340;
+		const podX = cw / 2 - podW / 2;
+		const podY = floorY - 60;
+
+		ctx.strokeStyle = "#38bdf8";
+		ctx.lineWidth = 2;
+		ctx.strokeRect(podX, podY, podW, 60);
+
+		ctx.fillStyle = "rgba(11, 18, 32, 0.75)";
+		ctx.fillRect(podX, podY, podW, 60);
+
+		const totalSeats = 6;
+		for (let i = 0; i < totalSeats; i++) {
+			const seatX = podX + 24 + i * 50;
+			const seatY = floorY - 14;
+
+			ctx.fillStyle = "#1e293b";
+			ctx.fillRect(seatX - 4, seatY, 26, 14);
+			ctx.strokeStyle = "#475569";
+			ctx.strokeRect(seatX - 4, seatY, 26, 14);
+
+			const occupant = lobbyCrew.find(m => m.seatIndex === i);
+			if (occupant) {
+				const isMe = occupant.id === myPeerId;
+				drawCharacter(ctx, seatX, seatY - 24, 1, 1, false, 0, occupant.rig, false, true);
+
+				ctx.fillStyle = isMe ? "#facc15" : "#38bdf8";
+				ctx.font = "bold 8px monospace";
+				ctx.textAlign = "center";
+				ctx.fillText(occupant.nickname, seatX + 9, seatY - 28);
+				ctx.textAlign = "left";
+			}
+		}
+	}
+
 	function draw() {
 		ctx.clearRect(0, 0, cw, ch);
 
-		// BACKGROUND
-		ctx.fillStyle = "#05070b";
-		ctx.fillRect(0, 0, cw, ch);
-
-		// Grid lines
-		ctx.strokeStyle = "rgba(38, 52, 73, 0.25)";
-		ctx.lineWidth = 1;
-		const gridOffset = Math.round(cameraY % 32);
-		for (let y = -gridOffset; y < ch; y += 32) {
-			ctx.beginPath();
-			ctx.moveTo(0, y);
-			ctx.lineTo(cw, y);
-			ctx.stroke();
+		// Background space stars
+		ctx.fillStyle = "#172033";
+		const camY = (state === "REPLAY" && replayBuffer[replayIndex]) ? replayBuffer[replayIndex].cameraY : cameraY;
+		for (let i = 0; i < 48; i++) {
+			const x = (i * 97) % cw;
+			const y = (i * 61 + Math.floor(camY * 0.12)) % ch;
+			ctx.fillRect(x, y, (i % 3) + 1, (i % 3) + 1);
 		}
 
 		ctx.save();
-		ctx.translate(0, -Math.round(cameraY));
+		ctx.translate(0, -Math.floor(camY));
 
-		// DRAW PLATFORMS
-		platforms.forEach(plat => {
-			const s = plat.style || BLOCK_STYLES[0];
-			ctx.fillStyle = s.body;
-			ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
-
-			// Surface highlight
-			ctx.fillStyle = s.top;
-			ctx.fillRect(plat.x, plat.y, plat.w, 4);
-
-			// Edge accent
-			ctx.fillStyle = s.edge;
-			ctx.fillRect(plat.x, plat.y + 4, 3, plat.h - 4);
-			ctx.fillRect(plat.x + plat.w - 3, plat.y + 4, 3, plat.h - 4);
-
-			// Summit trophy drawn atop the summit goal platform
-			if (plat.type === "summit_platform" && summitGoal && !summitGoal.trophyTaken) {
-				drawGoldenTrophy(ctx, plat.x + plat.w / 2 - 9, plat.y - 20, 1.2);
-			}
-		});
-
-		// DRAW FALLING HAZARD BLOCKS
-		fallingBlocks.forEach(b => {
-			if (b.state === "WARN") {
-				// Warning indicator line & ghost preview
-				ctx.strokeStyle = "rgba(239, 68, 68, 0.85)";
-				ctx.lineWidth = 1;
-				ctx.setLineDash([4, 4]);
-				ctx.strokeRect(b.x, b.targetY, b.w, b.h);
-				ctx.setLineDash([]);
-
-				// Danger exclamation
-				ctx.fillStyle = "#ef4444";
-				ctx.font = "bold 10px monospace";
-				ctx.fillText("⚠ SECTOR DROP", b.x + 2, b.targetY - 6);
-			} else if (b.state === "FALL") {
-				ctx.fillStyle = b.style.body;
-				ctx.fillRect(b.x, b.y, b.w, b.h);
-				ctx.fillStyle = b.style.top;
-				ctx.fillRect(b.x, b.y, b.w, 4);
-			}
-		});
-
-		// PUNCH SHOCKWAVE EFFECTS
-		punchEffects.forEach(e => {
-			ctx.save();
-			ctx.translate(e.x, e.y);
-			ctx.strokeStyle = "rgba(250, 204, 21, 0.9)";
-			ctx.lineWidth = 2.5;
-			ctx.beginPath();
-			ctx.arc(0, 0, (16 - e.timer) * 2.2, 0, Math.PI * 2);
-			ctx.stroke();
-
-			// Punch thrust spike
-			ctx.fillStyle = "#fff";
-			ctx.fillRect(e.dir * (16 - e.timer) * 2, -2, 6, 4);
+		if (state === "LOBBY_WAITING") {
+			for (const p of platforms) drawBlock(p);
+			drawAmongUsPod();
 			ctx.restore();
-		});
-
-		// REMOTE PLAYERS
-		if (rig.networkMode === "MULTI") {
-			Object.keys(remotePlayers).forEach(pId => {
-				const r = remotePlayers[pId];
-				drawCharacter(ctx, r.x, r.y, 1, r.facing, r.airborne, r.walkTick, r.rig, false, false, r.invulnerable);
-
-				// Remote Name Tag
-				ctx.fillStyle = "#cbd5e1";
-				ctx.font = "8px monospace";
-				ctx.textAlign = "center";
-				ctx.fillText(r.nickname, r.x + 9, r.y - 6);
-			});
+			return;
 		}
 
-		// LOCAL PLAYER
-		if (state === "PLAY" || state === "WIN_ANIM" || state === "COUNTDOWN") {
-			drawCharacter(ctx, player.x, player.y, 1, player.facing, !player.onGround, player.walkTick, rig, player.holdingTrophy, false, player.invulnerableTimer > 0, player.punchTimer > 0);
+		if (state === "REPLAY") {
+			const frame = replayBuffer[replayIndex];
+			if (frame) {
+				drawLavaAt(frame.lavaY);
 
-			// Player Tag
-			ctx.fillStyle = "var(--gold)";
-			ctx.font = "bold 8px monospace";
-			ctx.textAlign = "center";
-			ctx.fillText(rig.nickname, player.x + 9, player.y - 6);
+				for (const p of frame.platforms) drawBlock(p);
+				for (const b of frame.fallingBlocks) {
+					if (b.state === "FALL") drawBlock(b);
+				}
+
+				drawCharacter(ctx, frame.player.x, frame.player.y, 1, frame.player.facing, frame.player.airborne, Math.floor(frame.player.walkTick), rig, frame.player.holdingTrophy, false, frame.player.invulnerable, frame.player.punchActive);
+
+				for (const pt of frame.particles) {
+					ctx.fillStyle = pt.color;
+					ctx.fillRect(pt.x, pt.y, 3, 3);
+				}
+			}
+		} else {
+			drawLavaAt(lavaY);
+
+			// Warning indicators for falling blocks
+			for (const b of fallingBlocks) {
+				if (b.state === "WARN") {
+					const pulse = 0.12 + 0.08 * Math.sin(performance.now() / 70);
+					ctx.fillStyle = b.isSummit ? `rgba(250, 204, 21, ${pulse + 0.1})` : `rgba(239, 68, 68, ${pulse})`;
+					ctx.fillRect(b.x, b.targetY - 120, b.w, 120);
+
+					ctx.fillStyle = b.isSummit ? "#facc15" : "#ef4444";
+					ctx.fillRect(b.x, b.targetY - 2, b.w, 2);
+
+					ctx.font = "bold 13px monospace";
+					ctx.fillStyle = "#ffffff";
+					ctx.fillText(b.isSummit ? "★" : "!", b.x + b.w / 2 - 4, b.targetY - 7);
+				} else {
+					drawBlock(b);
+				}
+			}
+
+			// Platforms
+			for (const p of platforms) drawBlock(p);
+
+			// Remote Players
+			if (rig.networkMode === "MULTI") {
+				const now = performance.now();
+				for (const id in remotePlayers) {
+					const rp = remotePlayers[id];
+					if (now - rp.lastSeen < 4000) {
+						drawCharacter(ctx, rp.x, rp.y, 1, rp.facing, rp.airborne, rp.walkTick, rp.rig, rp.holdingTrophy, false, rp.invulnerable, rp.punchTimer > 0);
+						ctx.fillStyle = "#38bdf8";
+						ctx.font = "9px monospace";
+						ctx.fillText(`${rp.nickname} (${rp.lives}♥)`, rp.x - 6, rp.y - 7);
+					}
+				}
+			}
+
+			// Local Player
+			drawCharacter(ctx, player.x, player.y, 1, player.facing, !player.onGround, Math.floor(player.walkTick), rig, player.holdingTrophy, false, player.invulnerableTimer > 0, player.punchTimer > 0);
+
+			// Local Nametag
+			ctx.fillStyle = "#facc15";
+			ctx.font = "9px monospace";
+			ctx.fillText(rig.nickname, player.x - 2, player.y - 7);
+
+			// Punch VFX shockwave
+			for (const fx of punchEffects) {
+				const alpha = fx.timer / 16;
+				ctx.fillStyle = `rgba(250, 204, 21, ${alpha})`;
+				ctx.fillRect(fx.x, fx.y - 2, 18, 12);
+				ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+				ctx.fillRect(fx.x + (fx.facing > 0 ? 8 : -2), fx.y - 4, 10, 16);
+			}
+
+			// Particles
+			for (const pt of particles) {
+				ctx.fillStyle = pt.color;
+				ctx.fillRect(pt.x, pt.y, 3, 3);
+			}
 		}
-
-		// PARTICLES
-		particles.forEach(p => {
-			ctx.fillStyle = p.color;
-			ctx.fillRect(p.x, p.y, p.size, p.size);
-		});
-
-		// SURGE LAVA CORE
-		ctx.fillStyle = "#ef4444";
-		ctx.fillRect(-200, lavaY, cw + 400, ch + 800);
-		ctx.fillStyle = "#facc15";
-		ctx.fillRect(-200, lavaY, cw + 400, 6);
 
 		ctx.restore();
 
-		// COUNTDOWN OVERLAY
+		// Countdown Screen
 		if (state === "COUNTDOWN") {
-			ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+			ctx.fillStyle = "rgba(4, 7, 13, 0.4)";
 			ctx.fillRect(0, 0, cw, ch);
-			ctx.fillStyle = "var(--gold)";
-			ctx.font = "bold 42px monospace";
+			ctx.fillStyle = "#facc15";
+			ctx.font = "bold 48px monospace";
 			ctx.textAlign = "center";
-			const countVal = Math.ceil(countdownTimer);
-			ctx.fillText(countVal > 0 ? countVal : "ASCEND!", cw / 2, ch / 2);
+			const countNum = Math.ceil(countdownTimer);
+			ctx.fillText(countNum <= 0 ? "GO!" : countNum, cw / 2, ch / 2);
+			ctx.textAlign = "left";
 		}
 
-		// BLINDING FULL-SCREEN WHITE GLOW ANIMATION
-		if (state === "WIN_ANIM" && winWhiteout > 0) {
-			ctx.fillStyle = `rgba(255, 255, 255, ${winWhiteout})`;
+		// Full-Screen Gradual White Flash on Trophy Acquisition
+		if (state === "WINNING_ANIM") {
+			ctx.fillStyle = `rgba(255, 255, 255, ${clamp(winGlow, 0, 1)})`;
 			ctx.fillRect(0, 0, cw, ch);
+		}
 
-			// Central blinding flash aura
-			const grad = ctx.createRadialGradient(cw / 2, ch / 2, 10, cw / 2, ch / 2, Math.max(cw, ch) / 1.4);
-			grad.addColorStop(0, "rgba(255, 255, 255, 1)");
-			grad.addColorStop(0.5, "rgba(254, 240, 138, 0.85)");
-			grad.addColorStop(1, "rgba(255, 255, 255, 0.5)");
-			ctx.fillStyle = grad;
-			ctx.fillRect(0, 0, cw, ch);
+		// Punch Cooldown HUD Indicator
+		if (state === "PLAY" && player.punchCooldown > 0) {
+			ctx.fillStyle = "rgba(10, 16, 28, 0.88)";
+			ctx.fillRect(10, ch - 42, 130, 24);
+			ctx.fillStyle = "#facc15";
+			ctx.font = "9px monospace";
+			ctx.fillText(`PUNCH CD: ${(player.punchCooldown / 60).toFixed(1)}s`, 16, ch - 26);
 		}
 	}
 
-	function frame(now) {
-		const dt = Math.min(0.1, (now - lastTime) / 1000);
+	function loop(now) {
+		const dt = Math.min(2, Math.max(0, (now - lastTime) / 16.666));
 		lastTime = now;
 
 		update(dt);
 		draw();
-
-		requestAnimationFrame(frame);
+		requestAnimationFrame(loop);
 	}
 
-	// INIT
 	resize();
 	updatePreview();
-	requestAnimationFrame(frame);
+	requestAnimationFrame(loop);
 </script>
 </body>
 </html>
