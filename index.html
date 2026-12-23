@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>SURGE // SKILL ASCENT</title>
+
+	<!-- PeerJS for 100% Free 24/7 Serverless P2P Multiplayer on Vercel -->
+	<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+
+	<style>
+		:root {
+			--bg: #06080d;
+			--panel: #111827;
+			--panel-2: #0b1220;
+			--border: #263449;
+			--text: #f8fafc;
+			--muted: #94a3b8;
+			--gold: #facc15;
+			--cyan: #38bdf8;
+			--red: #ef4444;
+			--green: #34d399;
+		}
+
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
+			user-select: none;
+			-webkit-user-select: none;
+			touch-action: manipulation;
+		}
+
+		html, body {
+			width: 100%;
+			height: 100%;
+			overflow: hidden;
+			background: var(--bg);
+			color: var(--text);
+			font-family: monospace;
+		}
+
+		canvas {
+			display: block;
+			image-rendering: pixelated;
+			image-rendering: crisp-edges;
+		}
+
+		#game {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			background: #05070b;
+		}
+
+		#hud {
+			position: absolute;
+			top: 10px;
+			left: 10px;
+			right: 10px;
+			display: none;
+			justify-content: space-between;
+			gap: 8px;
+			z-index: 10;
+			pointer-events: none;
+		}
+
+		.hud-box {
+			min-width: 120px;
+			padding: 8px 10px;
+			background: rgba(10, 16, 28, 0.92);
+			border: 2px solid var(--border);
+			box-shadow: 0 4px 0 #000;
+			font-size: 10px;
+			line-height: 1.5;
+		}
+
+		.hud-label {
+			color: var(--muted);
+			font-size: 8px;
+		}
+
+		#hud-right {
+			text-align: right;
+		}
+
+		#customizer {
+			position: absolute;
+			inset: 0;
+			z-index: 20;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			overflow-y: auto;
+			padding: 14px;
+			background: rgba(4, 7, 13, 0.96);
+		}
+
+		.card {
+			width: min(520px, 100%);
+			max-height: 96vh;
+			overflow-y: auto;
+			padding: 16px;
+			background: var(--panel);
+			border: 3px solid var(--border);
+			box-shadow: 0 8px 0 #000;
+		}
+
+		.title {
+			padding-bottom: 8px;
+			margin-bottom: 12px;
+			border-bottom: 2px solid var(--border);
+			color: var(--gold);
+			text-align: center;
+			font-size: 14px;
+			font-weight: bold;
+			letter-spacing: 1.5px;
+		}
+
+		.preview {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			height: 108px;
+			margin-bottom: 12px;
+			background: #080d16;
+			border: 2px solid var(--border);
+		}
+
+		#preview {
+			width: 96px;
+			height: 96px;
+		}
+
+		.field {
+			margin-bottom: 10px;
+		}
+
+		.label {
+			margin-bottom: 4px;
+			color: var(--muted);
+			font-size: 9px;
+			letter-spacing: 0.8px;
+		}
+
+		.grid {
+			display: grid;
+			grid-template-columns: repeat(4, 1fr);
+			gap: 5px;
+		}
+
+		.grid-2 {
+			grid-template-columns: repeat(2, 1fr);
+		}
+
+		.grid-3 {
+			grid-template-columns: repeat(3, 1fr);
+		}
+
+		.option, button {
+			min-height: 29px;
+			padding: 5px 7px;
+			border: 2px solid #020617;
+			background: #1e293b;
+			color: #fff;
+			font-family: inherit;
+			font-size: 9px;
+			font-weight: bold;
+			cursor: pointer;
+		}
+
+		.option {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			text-align: center;
+		}
+
+		.option.active {
+			outline: 2px solid #fff;
+			background: #475569;
+		}
+
+		.input {
+			width: 100%;
+			min-height: 31px;
+			padding: 6px 8px;
+			border: 2px solid var(--border);
+			background: #0b1220;
+			color: #fff;
+			font-family: inherit;
+			font-size: 10px;
+			text-transform: uppercase;
+		}
+
+		.network-panel {
+			display: none;
+			padding: 9px;
+			margin-bottom: 10px;
+			background: var(--panel-2);
+			border: 1px dashed var(--border);
+		}
+
+		.network-row {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 5px;
+			margin-top: 5px;
+		}
+
+		.network-status {
+			margin-top: 6px;
+			color: var(--gold);
+			font-size: 8px;
+			line-height: 1.5;
+		}
+
+		.launch {
+			width: 100%;
+			margin-top: 4px;
+			padding: 12px;
+			background: var(--gold);
+			color: #080b10;
+			border: 2px solid #fff;
+			box-shadow: 0 4px 0 #927309;
+			font-size: 11px;
+		}
+
+		.launch:active {
+			transform: translateY(3px);
+			box-shadow: none;
+		}
+
+		/* AMONG US STYLE WAITING POD OVERLAY */
+		#pod-overlay {
+			position: absolute;
+			inset: 0;
+			z-index: 22;
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 14px;
+			background: rgba(4, 7, 13, 0.88);
+			backdrop-filter: blur(2px);
+		}
+
+		.crew-manifest {
+			list-style: none;
+			margin: 10px 0;
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			max-height: 160px;
+			overflow-y: auto;
+		}
+
+		.crew-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			padding: 6px 10px;
+			background: #0b1220;
+			border: 1px solid var(--border);
+			font-size: 10px;
+		}
+
+		.crew-tag {
+			font-size: 8px;
+			padding: 2px 6px;
+			border: 1px solid var(--border);
+			background: #1e293b;
+		}
+
+		.crew-tag.host {
+			border-color: var(--gold);
+			color: var(--gold);
+		}
+
+		.room-code-badge {
+			padding: 8px;
+			margin: 8px 0;
+			background: #060b13;
+			border: 1px dashed var(--cyan);
+			color: var(--cyan);
+			text-align: center;
+			font-size: 12px;
+			font-weight: bold;
+			letter-spacing: 2px;
+			cursor: pointer;
+		}
+
+		#touch-controls {
+			position: absolute;
+			left: 12px;
+			right: 12px;
+			bottom: 12px;
+			z-index: 12;
+			display: none;
+			justify-content: space-between;
+			pointer-events: none;
+		}
+
+		.touch-group {
+			display: flex;
+			gap: 9px;
+		}
+
+		.touch {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			width: 60px;
+			height: 60px;
+			background: rgba(15, 23, 42, 0.88);
+			border: 2px solid var(--border);
+			box-shadow: 0 4px 0 #000;
+			color: #fff;
+			font-size: 18px;
+			font-weight: bold;
+			pointer-events: auto;
+		}
+
+		.touch.punch {
+			width: 76px;
+			font-size: 11px;
+			color: var(--gold);
+		}
+
+		#overlay {
+			position: absolute;
+			inset: 0;
+			z-index: 30;
+			display: none;
+			align-items: center;
+			justify-content: center;
+			padding: 18px;
+			background: rgba(3, 5, 10, 0.87);
+		}
+
+		.result {
+			width: min(470px, 100%);
+			padding: 20px;
+			background: var(--panel);
+			border: 3px solid var(--border);
+			box-shadow: 0 8px 0 #000;
+			text-align: center;
+		}
+
+		.result h1 {
+			margin-bottom: 12px;
+			color: var(--gold);
+			font-size: 20px;
+		}
+
+		.result p {
+			margin-bottom: 14px;
+			color: #cbd5e1;
+			font-size: 10px;
+			line-height: 1.8;
+			white-space: pre-line;
+		}
+
+		.result-actions {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 8px;
+			margin-bottom: 8px;
+		}
+
+		.replay-btn {
+			width: 100%;
+			background: #3b82f6;
+			border-color: #60a5fa;
+			color: #fff;
+			margin-bottom: 8px;
+		}
+
+		.secondary {
+			background: #1e293b;
+			border-color: var(--border);
+		}
+
+		#highlight-box {
+			display: none;
+			margin: 10px 0;
+			padding: 8px;
+			background: #09111e;
+			border: 2px solid #2563eb;
+			color: #93c5fd;
+			font-size: 9px;
+			line-height: 1.6;
+		}
+
+		#replay-indicator {
+			position: absolute;
+			top: 14px;
+			left: 50%;
+			transform: translateX(-50%);
+			background: rgba(220, 38, 38, 0.9);
+			color: #fff;
+			padding: 6px 14px;
+			border: 2px solid #fff;
+			font-size: 11px;
+			font-weight: bold;
+			z-index: 25;
+			display: none;
+			letter-spacing: 1.5px;
+			box-shadow: 0 4px 0 #000;
+		}
+	</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="replay-indicator">🔴 IN-GAME REPLAY (PRESS ESC TO EXIT)</div>
+
+<div id="hud">
+	<div class="hud-box">
+		<div class="hud-label">ALTITUDE</div>
+		<div id="hud-altitude">0 / 1000 M</div>
+		<div id="hud-lives">LIVES: 1</div>
+	</div>
+
+	<div class="hud-box" id="hud-right">
+		<div class="hud-label">ROOM / TIME</div>
+		<div id="hud-room">SOLO</div>
+		<div id="hud-time">00:00</div>
+	</div>
+</div>
+
+<!-- MAIN CUSTOMIZER -->
+<div id="customizer">
+	<div class="card">
+		<div class="title">SURGE // SKILL ASCENT</div>
+
+		<div class="preview">
+			<canvas id="preview" width="32" height="40"></canvas>
+		</div>
+
+		<div class="field">
+			<div class="label">PLAYER NICKNAME</div>
+			<input id="nickname" class="input" maxlength="14" value="PILOT">
+		</div>
+
+		<div class="field">
+			<div class="label">NETWORK MODE</div>
+			<div class="grid grid-2" id="network-mode">
+				<div class="option active" data-mode="SINGLE">SINGLEPLAYER</div>
+				<div class="option" data-mode="MULTI">MULTIPLAYER (P2P)</div>
+			</div>
+		</div>
+
+		<div class="network-panel" id="network-panel">
+			<div class="label">SERVERLESS P2P (VERCEL-READY 24/7)</div>
+			<div class="network-row">
+				<button id="create-room">HOST NEW ROOM</button>
+				<button id="join-room">JOIN BY CODE</button>
+			</div>
+
+			<div class="label" style="margin-top:7px;">ROOM CODE</div>
+			<input id="room-code" class="input" maxlength="10" placeholder="ENTER ROOM CODE">
+
+			<div id="network-status" class="network-status">
+				STATUS: READY (SINGLEPLAYER OR ENTER MULTIPLAYER)
+			</div>
+		</div>
+
+		<div class="field">
+			<div class="label">DIFFICULTY</div>
+			<div class="grid grid-3" id="difficulty">
+				<div class="option" data-difficulty="EASY">EASY</div>
+				<div class="option active" data-difficulty="NORMAL">NORMAL</div>
+				<div class="option" data-difficulty="HARD">HARD</div>
+			</div>
+		</div>
+
+		<div class="field">
+			<div class="label">HELMET</div>
+			<div class="grid" id="helmet">
+				<div class="option active" data-value="visor">VISOR</div>
+				<div class="option" data-value="horns">HORNS</div>
+				<div class="option" data-value="hood">HOOD</div>
+				<div class="option" data-value="crown">CROWN</div>
+			</div>
+		</div>
+
+		<div class="field">
+			<div class="label">SUIT</div>
+			<div class="grid" id="suit">
+				<div class="option active" data-value="#2563eb">BLUE</div>
+				<div class="option" data-value="#dc2626">CRIMSON</div>
+				<div class="option" data-value="#059669">JADE</div>
+				<div class="option" data-value="#d97706">AMBER</div>
+			</div>
+		</div>
+
+		<div class="field">
+			<div class="label">SCARF</div>
+			<div class="grid" id="scarf">
+				<div class="option active" data-value="#fb7185">ROSE</div>
+				<div class="option" data-value="#38bdf8">CYAN</div>
+				<div class="option" data-value="#facc15">GOLD</div>
+				<div class="option" data-value="#a855f7">VOID</div>
+			</div>
+		</div>
+
+		<div class="field">
+			<div class="label">BOOTS</div>
+			<div class="grid" id="boots">
+				<div class="option active" data-value="#0f172a">ONYX</div>
+				<div class="option" data-value="#e2e8f0">STEEL</div>
+				<div class="option" data-value="#b45309">LEATHER</div>
+				<div class="option" data-value="#14b8a6">TEAL</div>
+			</div>
+		</div>
+
+		<button id="launch" class="launch">ENGAGE ASCENT</button>
+	</div>
+</div>
+
+<!-- AMONG US STYLE WAITING POD PANEL -->
+<div id="pod-overlay">
+	<div class="card" style="width: min(420px, 100%);">
+		<div class="title" style="color: var(--cyan);">WAITING POD // DROP CONTAINER</div>
+
+		<div class="label" style="text-align: center;">CREW MEMBERS ARE SEATED. LOCKED IN PLACE.</div>
+		<div id="pod-room-code" class="room-code-badge">CONNECTING...</div>
+
+		<div class="label" style="margin-top: 10px;">CREW MANIFEST:</div>
+		<ul id="crew-manifest" class="crew-manifest"></ul>
+
+		<button id="pod-start-btn" class="launch" style="display: none; background: var(--green); border-color: #fff; box-shadow: 0 4px 0 #059669;">
+			LAUNCH ASCENT (START MISSION)
+		</button>
+
+		<div id="pod-waiting-text" class="label" style="text-align: center; color: var(--gold); margin: 10px 0; display: block;">
+			WAITING FOR COMMANDER TO LAUNCH MISSION...
+		</div>
+
+		<button id="pod-abort-btn" class="secondary" style="width: 100%; margin-top: 6px; padding: 10px;">
+			ABORT & LEAVE
+		</button>
+	</div>
+</div>
+
+<div id="touch-controls">
+	<div class="touch-group">
+		<div class="touch" id="touch-left">&larr;</div>
+		<div class="touch" id="touch-right">&rarr;</div>
+	</div>
+
+	<div class="touch-group">
+		<div class="touch punch" id="touch-punch">PUNCH</div>
+		<div class="touch" id="touch-jump">JUMP</div>
+	</div>
+</div>
+
+<div id="overlay">
+	<div class="result">
+		<h1 id="result-title">ASCENT OVER</h1>
+		<p id="result-copy"></p>
+		<div id="highlight-box"></div>
+
+		<button id="btn-replay" class="replay-btn">▶ WATCH IN-GAME REPLAY</button>
+
+		<div class="result-actions">
+			<button id="retry">RETRY</button>
+			<button id="back-menu" class="secondary">CUSTOMIZE</button>
+		</div>
+	</div>
+</div>
+
+<script>
+	"use strict";
+
+	const canvas = document.getElementById("game");
+	const ctx = canvas.getContext("2d");
+	const preview = document.getElementById("preview");
+	const previewCtx = preview.getContext("2d");
+
+	let cw = 0;
+	let ch = 0;
+	let state = "MENU"; // MENU, LOBBY_WAITING, COUNTDOWN, PLAY, WIN, OVER, REPLAY
+	let lastTime = performance.now();
+
+	const rig = {
+		nickname: "PILOT",
+		networkMode: "SINGLE",
+		roomCode: "",
+		difficulty: "NORMAL",
+		helmet: "visor",
+		suit: "#2563eb",
+		scarf: "#fb7185",
+		boots: "#0f172a"
+	};
+
+	const keys = { left: false, right: false, jump: false, punch: false };
+
+	const Sfx = {
+		ctx: null,
+		init() {
+			try {
+				const AudioContext = window.AudioContext || window.webkitAudioContext;
+				if (!this.ctx && AudioContext) this.ctx = new AudioContext();
+				if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+			} catch (_) {}
+		},
+		beep(freq, dur = 0.08, type = "square", vol = 0.04) {
+			if (!this.ctx) return;
+			try {
+				const osc = this.ctx.createOscillator();
+				const gain = this.ctx.createGain();
+				osc.type = type;
+				osc.frequency.value = freq;
+				gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+				gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + dur);
+				osc.connect(gain);
+				gain.connect(this.ctx.destination);
+				osc.start();
+				osc.stop(this.ctx.currentTime + dur);
+			} catch (_) {}
+		},
+		jump() { this.beep(350, 0.08, "square", 0.035); },
+		land() { this.beep(115, 0.07, "triangle", 0.035); },
+		headHit() { this.beep(150, 0.08, "sawtooth", 0.04); },
+		punch() { this.beep(80, 0.12, "sawtooth", 0.07); this.beep(180, 0.07, "square", 0.04); },
+		settle() { this.beep(135, 0.06, "sine", 0.035); },
+		warn() { this.beep(560, 0.05, "square", 0.025); },
+		crush() { this.beep(60, 0.45, "sawtooth", 0.09); this.beep(120, 0.25, "square", 0.06); },
+		die() { this.beep(90, 0.35, "sawtooth", 0.07); },
+		win() {
+			[392, 523, 659, 784, 1046].forEach((f, i) => {
+				setTimeout(() => this.beep(f, 0.15, "square", 0.05), i * 110);
+			});
+		}
+	};
+
+	const DIFFICULTIES = {
+		EASY: { baseLavaSpeed: 0.65, warningDuration: 30, fallSpeed: 6.2, hazardInterval: 42, gracePeriod: 120 },
+		NORMAL: { baseLavaSpeed: 0.95, warningDuration: 24, fallSpeed: 7.8, hazardInterval: 32, gracePeriod: 80 },
+		HARD: { baseLavaSpeed: 1.35, warningDuration: 18, fallSpeed: 9.6, hazardInterval: 24, gracePeriod: 45 }
+	};
+
+	const BLOCK_STYLES = [
+		{ name: "cobalt", top: "#67e8f9", body: "#075985", side: "#082f49", edge: "#38bdf8", pattern: "circuits" },
+		{ name: "ember", top: "#fde68a", body: "#c2410c", side: "#7c2d12", edge: "#fb923c", pattern: "cracks" },
+		{ name: "violet", top: "#e9d5ff", body: "#7e22ce", side: "#581c87", edge: "#c084fc", pattern: "crystals" },
+		{ name: "forest", top: "#bbf7d0", body: "#15803d", side: "#14532d", edge: "#4ade80", pattern: "leaves" },
+		{ name: "gold", top: "#fef08a", body: "#a16207", side: "#713f12", edge: "#facc15", pattern: "rivets" },
+		{ name: "ice", top: "#e0f2fe", body: "#0369a1", side: "#082f49", edge: "#7dd3fc", pattern: "frost" }
+	];
+
+	const player = {
+		x: 0,
+		y: 0,
+		w: 18,
+		h: 27,
+		vx: 0,
+		vy: 0,
+		facing: 1,
+		onGround: false,
+		jumpBuffer: 0,
+		coyote: 0,
+		walkTick: 0,
+		lives: 2,
+		punchCooldown: 0,
+		punchTimer: 0,
+		holdingTrophy: false,
+		seatIndex: 0
+	};
+
+	let platforms = [];
+	let fallingBlocks = [];
+	let remotePlayers = {};
+	let punchEffects = [];
+	let particles = [];
+
+	let cameraY = 0;
+	let lavaY = 0;
+	let lavaGrace = 80;
+	let lavaLocked = false;
+	let summitPhase = false;
+	let summitBlockTimer = 0;
+	let summitBlockCount = 0;
+	let summitGoal = null;
+
+	let startTime = 0;
+	let elapsed = 0;
+	let altitude = 0;
+	let jumpCount = 0;
+	let punchCount = 0;
+	let bestMoment = null;
+	let winnerName = "";
+	let winFlash = 0;
+	let winFade = 0;
+	let countdownTimer = 0;
+
+	const TOTAL_ALTITUDE_PX = 2500;
+	const TARGET_SUMMIT_ALTITUDE = 1000;
+	let hazardTimer = 0;
+
+	let pathHeadX = 0;
+	let pathHeadY = 0;
+	let pathHeadW = 75;
+	let lastJumpType = "";
+	let sameDirCount = 0;
+	let currentDirection = 1;
+
+	const replayBuffer = [];
+	const MAX_REPLAY_FRAMES = 60 * 6;
+	let replayIndex = 0;
+
+	// --- SERVERLESS P2P MULTIPLAYER ENGINE (PEERJS) ---
+	let peer = null;
+	let isHost = false;
+	let myPeerId = "P" + Math.floor(1000 + Math.random() * 9000);
+	let hostConnection = null;
+	let clientConnections = [];
+	let lobbyCrew = []; // [{ id, nickname, isHost, seatIndex, rig }]
+
+	function initPeerConnection(onReady) {
+		if (peer && !peer.destroyed) return onReady();
+		peer = new Peer(myPeerId, { debug: 1 });
+
+		peer.on("open", (id) => {
+			myPeerId = id;
+			onReady();
+		});
+
+		// HOST: Listen for peers joining
+		peer.on("connection", (conn) => {
+			clientConnections.push(conn);
+
+			conn.on("data", (data) => handleNetworkData(data, conn));
+
+			conn.on("close", () => {
+				clientConnections = clientConnections.filter(c => c !== conn);
+				lobbyCrew = lobbyCrew.filter(m => m.id !== conn.peer);
+				delete remotePlayers[conn.peer];
+				renderCrewManifest();
+				broadcastNet({ type: "roster", roster: lobbyCrew });
+			});
+		});
+
+		peer.on("error", (err) => {
+			setNetworkStatus("P2P ERROR: " + err.type, "#ef4444");
+		});
+	}
+
+	function handleNetworkData(pkt, fromConn) {
+		if (pkt.type === "join") {
+			const assignedSeat = lobbyCrew.length;
+			const member = {
+				id: pkt.peerId,
+				nickname: pkt.nickname || "PILOT",
+				isHost: false,
+				seatIndex: assignedSeat,
+				rig: pkt.rig
+			};
+			lobbyCrew.push(member);
+			renderCrewManifest();
+
+			broadcastNet({ type: "roster", roster: lobbyCrew });
+		} else if (pkt.type === "roster") {
+			lobbyCrew = pkt.roster;
+			const me = lobbyCrew.find(m => m.id === myPeerId);
+			if (me) player.seatIndex = me.seatIndex;
+			renderCrewManifest();
+		} else if (pkt.type === "start_ascent") {
+			triggerStartCountdown();
+		} else if (pkt.type === "state") {
+			remotePlayers[pkt.peerId] = {
+				nickname: pkt.nickname || "PILOT",
+				x: pkt.x,
+				y: pkt.y,
+				facing: pkt.facing,
+				airborne: pkt.airborne,
+				walkTick: pkt.walkTick,
+				lives: pkt.lives,
+				rig: pkt.rig,
+				lastSeen: performance.now()
+			};
+
+			// If Host, forward to all other clients
+			if (isHost) {
+				clientConnections.forEach(c => {
+					if (c !== fromConn && c.open) c.send(pkt);
+				});
+			}
+		} else if (pkt.type === "punch") {
+			punchEffects.push({ x: pkt.x, y: pkt.y, timer: 14 });
+			if (isHost) {
+				clientConnections.forEach(c => {
+					if (c !== fromConn && c.open) c.send(pkt);
+				});
+			}
+		} else if (pkt.type === "win") {
+			finishGame(true, pkt.nickname);
+		}
+	}
+
+	function broadcastNet(pkt) {
+		clientConnections.forEach(conn => {
+			if (conn.open) conn.send(pkt);
+		});
+	}
+
+	function sendToHostNet(pkt) {
+		if (hostConnection && hostConnection.open) {
+			hostConnection.send(pkt);
+		}
+	}
+
+	function resize() {
+		cw = Math.max(320, window.innerWidth);
+		ch = Math.max(320, window.innerHeight);
+		canvas.width = cw;
+		canvas.height = ch;
+		ctx.imageSmoothingEnabled = false;
+		previewCtx.imageSmoothingEnabled = false;
+		if (state === "MENU" || state === "LOBBY_WAITING") draw();
+	}
+
+	window.addEventListener("resize", resize);
+
+	function clamp(val, min, max) { return Math.max(min, Math.min(max, val)); }
+
+	function drawCharacter(context, x, y, scale = 1, facing = 1, airborne = false, walkFrame = 0, customRig = rig, holdingTrophy = false, isSeated = false) {
+		const r = customRig || rig;
+		context.save();
+		context.translate(x, y);
+
+		if (facing < 0) {
+			context.translate(20 * scale, 0);
+			context.scale(-1, 1);
+		}
+
+		const pixel = (px, py, width, height, color) => {
+			context.fillStyle = color;
+			context.fillRect(Math.round(px * scale), Math.round(py * scale), Math.round(width * scale), Math.round(height * scale));
+		};
+
+		if (isSeated) {
+			// Seated Pose in Pod
+			pixel(3, 19, 9, 5, r.boots);
+			pixel(3, 22, 10, 2, "#020617");
+			pixel(3, 8, 11, 11, r.suit);
+			pixel(3, 8, 2, 11, "rgba(0,0,0,0.3)");
+			pixel(5, 15, 7, 2, "#0f172a");
+			pixel(2, 7, 13, 4, r.scarf);
+			pixel(4, 1, 10, 7, "#111827");
+			pixel(7, 3, 7, 3, "#38bdf8");
+			pixel(8, 3, 3, 1, "#e0f2fe");
+			context.restore();
+			return;
+		}
+
+		const legShift = (!airborne && walkFrame % 2 === 1) ? 2 : 0;
+
+		pixel(3, 21 + legShift, 5, 6, r.boots);
+		pixel(10, 21 - legShift, 5, 6, r.boots);
+		pixel(2, 25 + legShift, 7, 2, "#020617");
+		pixel(9, 25 - legShift, 7, 2, "#020617");
+
+		pixel(3, 8, 11, 13, r.suit);
+		pixel(3, 8, 2, 13, "rgba(0,0,0,0.3)");
+		pixel(5, 17, 7, 2, "#0f172a");
+		pixel(8, 17, 2, 2, "#facc15");
+
+		pixel(2, 7, 13, 4, r.scarf);
+		pixel(1, 10, 4, 5, r.scarf);
+
+		pixel(4, 1, 10, 7, "#111827");
+
+		if (r.helmet === "visor") {
+			pixel(7, 3, 7, 3, "#38bdf8");
+			pixel(8, 3, 3, 1, "#e0f2fe");
+		} else if (r.helmet === "horns") {
+			pixel(6, 3, 6, 3, "#f87171");
+			pixel(1, -2, 4, 5, "#facc15");
+			pixel(12, -2, 4, 5, "#facc15");
+		} else if (r.helmet === "hood") {
+			pixel(3, 0, 12, 4, "#475569");
+			pixel(6, 4, 7, 2, "#34d399");
+		} else if (r.helmet === "crown") {
+			pixel(6, 3, 7, 3, "#60a5fa");
+			pixel(4, -2, 10, 3, "#facc15");
+			pixel(4, -4, 2, 2, "#facc15");
+			pixel(8, -4, 2, 2, "#facc15");
+			pixel(12, -4, 2, 2, "#facc15");
+		}
+
+		const armY = airborne ? 6 : 10;
+		pixel(0, armY, 4, 7, r.suit);
+		pixel(13, armY - 1, 4, 7, r.suit);
+		pixel(0, armY + 6, 4, 2, "#dbeafe");
+		pixel(13, armY + 5, 4, 2, "#dbeafe");
+
+		if (holdingTrophy) {
+			pixel(13, -8, 6, 8, "#facc15");
+			pixel(11, -11, 10, 3, "#fef08a");
+			pixel(12, -6, 8, 2, "#ca8a04");
+			pixel(15, -4, 2, 8, "#ca8a04");
+			pixel(13, 4, 6, 2, "#927309");
+		}
+
+		context.restore();
+	}
+
+	function updatePreview() {
+		previewCtx.clearRect(0, 0, preview.width, preview.height);
+		drawCharacter(previewCtx, 6, 7, 1.25, 1, false, 0, rig, false);
+	}
+
+	function bindOptionGroup(id, property, datasetKey) {
+		document.querySelectorAll(`#${id} .option`).forEach(option => {
+			option.addEventListener("click", () => {
+				document.querySelectorAll(`#${id} .option`).forEach(item => item.classList.remove("active"));
+				option.classList.add("active");
+				rig[property] = option.dataset[datasetKey];
+				updatePreview();
+			});
+		});
+	}
+
+	bindOptionGroup("helmet", "helmet", "value");
+	bindOptionGroup("suit", "suit", "value");
+	bindOptionGroup("scarf", "scarf", "value");
+	bindOptionGroup("boots", "boots", "value");
+
+	document.querySelectorAll("#difficulty .option").forEach(option => {
+		option.addEventListener("click", () => {
+			document.querySelectorAll("#difficulty .option").forEach(i => i.classList.remove("active"));
+			option.classList.add("active");
+			rig.difficulty = option.dataset.difficulty;
+		});
+	});
+
+	document.querySelectorAll("#network-mode .option").forEach(option => {
+		option.addEventListener("click", () => {
+			document.querySelectorAll("#network-mode .option").forEach(i => i.classList.remove("active"));
+			option.classList.add("active");
+			rig.networkMode = option.dataset.mode;
+			document.getElementById("network-panel").style.display = (rig.networkMode === "MULTI") ? "block" : "none";
+		});
+	});
+
+	function setNetworkStatus(text, color = "#facc15") {
+		const elem = document.getElementById("network-status");
+		elem.textContent = text;
+		elem.style.color = color;
+	}
+
+	function sanitizeNickname(val) {
+		const clean = (val || "").trim().slice(0, 14);
+		return clean || "PILOT";
+	}
+
+	// --- HOST ROOM (AMONG US POD CREATION) ---
+	document.getElementById("create-room").addEventListener("click", () => {
+		Sfx.init();
+		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
+		isHost = true;
+		setNetworkStatus("INITIALIZING P2P POD...", "#38bdf8");
+
+		initPeerConnection(() => {
+			rig.roomCode = myPeerId;
+			document.getElementById("room-code").value = myPeerId;
+			document.getElementById("pod-room-code").textContent = `CODE: ${myPeerId} (CLICK TO COPY)`;
+
+			lobbyCrew = [{
+				id: myPeerId,
+				nickname: rig.nickname,
+				isHost: true,
+				seatIndex: 0,
+				rig: { ...rig }
+			}];
+
+			player.seatIndex = 0;
+			enterLobbyPod();
+		});
+	});
+
+	// --- JOIN ROOM ---
+	document.getElementById("join-room").addEventListener("click", () => {
+		Sfx.init();
+		const code = document.getElementById("room-code").value.trim().toUpperCase();
+		if (!code) {
+			setNetworkStatus("ENTER 4-8 CHAR ROOM CODE!", "#ef4444");
+			return;
+		}
+
+		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
+		isHost = false;
+		setNetworkStatus(`CONNECTING TO POD [${code}]...`, "#38bdf8");
+
+		initPeerConnection(() => {
+			hostConnection = peer.connect(code);
+
+			hostConnection.on("open", () => {
+				rig.roomCode = code;
+				document.getElementById("pod-room-code").textContent = `ROOM: ${code} (GUEST)`;
+				enterLobbyPod();
+
+				sendToHostNet({
+					type: "join",
+					peerId: myPeerId,
+					nickname: rig.nickname,
+					rig: { ...rig }
+				});
+			});
+
+			hostConnection.on("data", (data) => handleNetworkData(data, hostConnection));
+
+			hostConnection.on("close", () => {
+				alert("Disconnected from Host!");
+				location.reload();
+			});
+		});
+	});
+
+	document.getElementById("pod-room-code").addEventListener("click", () => {
+		navigator.clipboard.writeText(rig.roomCode);
+		const el = document.getElementById("pod-room-code");
+		el.textContent = "COPIED TO CLIPBOARD!";
+		setTimeout(() => el.textContent = `CODE: ${rig.roomCode} (CLICK TO COPY)`, 1200);
+	});
+
+	function enterLobbyPod() {
+		state = "LOBBY_WAITING";
+		resetWorld();
+
+		document.getElementById("customizer").style.display = "none";
+		document.getElementById("pod-overlay").style.display = "flex";
+
+		const startBtn = document.getElementById("pod-start-btn");
+		const waitText = document.getElementById("pod-waiting-text");
+
+		if (isHost) {
+			startBtn.style.display = "block";
+			waitText.style.display = "none";
+		} else {
+			startBtn.style.display = "none";
+			waitText.style.display = "block";
+		}
+
+		renderCrewManifest();
+	}
+
+	function renderCrewManifest() {
+		const list = document.getElementById("crew-manifest");
+		list.innerHTML = "";
+
+		lobbyCrew.forEach(m => {
+			const li = document.createElement("li");
+			li.className = "crew-row";
+			li.innerHTML = `
+				<div style="display: flex; align-items: center; gap: 8px;">
+					<span style="display:inline-block; width:8px; height:8px; background:${m.rig.suit}; border: 1px solid #fff;"></span>
+					<span style="font-weight:bold; color:#fff;">${m.nickname}</span>
+				</div>
+				<span class="crew-tag ${m.isHost ? 'host' : ''}">${m.isHost ? 'COMMANDER' : 'CREW'}</span>
+			`;
+			list.appendChild(li);
+		});
+	}
+
+	// Host launches the game
+	document.getElementById("pod-start-btn").addEventListener("click", () => {
+		if (!isHost) return;
+		broadcastNet({ type: "start_ascent" });
+		triggerStartCountdown();
+	});
+
+	document.getElementById("pod-abort-btn").addEventListener("click", () => {
+		location.reload();
+	});
+
+	function triggerStartCountdown() {
+		document.getElementById("pod-overlay").style.display = "none";
+		state = "COUNTDOWN";
+		countdownTimer = 3.99;
+		Sfx.warn();
+
+		const floorY = ch - 46;
+		player.x = cw / 2 - 120 + (player.seatIndex * 40);
+		player.y = floorY - player.h;
+		player.vx = 0;
+		player.vy = 0;
+		player.lives = 2;
+
+		document.getElementById("hud").style.display = "flex";
+		document.getElementById("touch-controls").style.display = "flex";
+		document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
+		document.getElementById("hud-room").textContent = `ROOM ${rig.roomCode}`;
+	}
+
+	function initDynamicWorld() {
+		platforms = [];
+		const floorY = ch - 46;
+
+		// Starting ground
+		platforms.push({
+			x: -500,
+			y: floorY,
+			w: cw + 1000,
+			h: 56,
+			style: BLOCK_STYLES[0],
+			type: "floor"
+		});
+
+		pathHeadW = 84;
+		pathHeadX = cw / 2 - pathHeadW / 2;
+		pathHeadY = floorY;
+		currentDirection = Math.random() > 0.5 ? 1 : -1;
+		sameDirCount = 0;
+		lastJumpType = "";
+	}
+
+	function spawnDynamicHazard() {
+		if (summitPhase) return;
+
+		const diff = DIFFICULTIES[rig.difficulty];
+		const h = 18;
+
+		const archetypes = ["HIGH", "LONG", "STANDARD", "STANDARD", "MICRO", "DIVE"];
+		let chosenType = archetypes[Math.floor(Math.random() * archetypes.length)];
+		if (chosenType === lastJumpType && (chosenType === "HIGH" || chosenType === "LONG")) {
+			chosenType = "STANDARD";
+		}
+		lastJumpType = chosenType;
+
+		let stepRise = 48;
+		let horizontalDistance = 75;
+		let blockWidth = 72;
+
+		switch (chosenType) {
+			case "HIGH":
+				stepRise = Math.round(92 + Math.random() * 24);
+				horizontalDistance = Math.round(30 + Math.random() * 38);
+				blockWidth = Math.round(58 + Math.random() * 18);
+				break;
+			case "LONG":
+				stepRise = Math.round(24 + Math.random() * 14);
+				horizontalDistance = Math.round(128 + Math.random() * 42);
+				blockWidth = Math.round(76 + Math.random() * 24);
+				break;
+			case "MICRO":
+				stepRise = Math.round(42 + Math.random() * 22);
+				horizontalDistance = Math.round(48 + Math.random() * 32);
+				blockWidth = Math.round(44 + Math.random() * 14);
+				break;
+			case "DIVE":
+				stepRise = Math.round(-8 + Math.random() * 24);
+				horizontalDistance = Math.round(85 + Math.random() * 45);
+				blockWidth = Math.round(66 + Math.random() * 22);
+				break;
+			case "STANDARD":
+			default:
+				stepRise = Math.round(44 + Math.random() * 28);
+				horizontalDistance = Math.round(65 + Math.random() * 42);
+				blockWidth = Math.round(68 + Math.random() * 26);
+				break;
+		}
+
+		sameDirCount++;
+		if (sameDirCount >= 3 || Math.random() < 0.45) {
+			currentDirection = -currentDirection;
+			sameDirCount = 0;
+		}
+
+		let candidateX = pathHeadX + (currentDirection * horizontalDistance);
+		const minMargin = 30;
+		const maxMargin = cw - blockWidth - 30;
+
+		if (candidateX < minMargin) {
+			currentDirection = 1;
+			candidateX = pathHeadX + horizontalDistance;
+			sameDirCount = 1;
+		} else if (candidateX > maxMargin) {
+			currentDirection = -1;
+			candidateX = pathHeadX - horizontalDistance;
+			sameDirCount = 1;
+		}
+
+		candidateX = clamp(Math.round(candidateX), minMargin, maxMargin);
+		const targetY = Math.round(pathHeadY - stepRise);
+
+		pathHeadX = candidateX;
+		pathHeadY = targetY;
+		pathHeadW = blockWidth;
+
+		fallingBlocks.push({
+			x: candidateX,
+			y: cameraY - 140,
+			targetY: targetY,
+			w: blockWidth,
+			h: h,
+			vy: 0,
+			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)],
+			warningTime: diff.warningDuration,
+			state: "WARN",
+			type: "step"
+		});
+
+		Sfx.warn();
+	}
+
+	function spawnSummitFloatingBlock() {
+		const w = Math.round(55 + Math.random() * 45);
+		const h = 18;
+		const x = clamp(Math.round(30 + Math.random() * (cw - 60 - w)), 24, cw - w - 24);
+		const targetY = lavaY - h;
+
+		fallingBlocks.push({
+			x: x,
+			y: cameraY - 160,
+			targetY: targetY,
+			w: w,
+			h: h,
+			vy: 4.5,
+			style: BLOCK_STYLES[Math.floor(Math.random() * BLOCK_STYLES.length)],
+			warningTime: 0,
+			state: "FALL",
+			type: "summit_float"
+		});
+
+		summitBlockCount++;
+		Sfx.settle();
+	}
+
+	function resetWorld() {
+		fallingBlocks = [];
+		punchEffects = [];
+		particles = [];
+		remotePlayers = {};
+		replayBuffer.length = 0;
+
+		hazardTimer = 0;
+		cameraY = 0;
+
+		summitPhase = false;
+		lavaLocked = false;
+		summitBlockTimer = 0;
+		summitBlockCount = 0;
+		summitGoal = null;
+
+		winnerName = "";
+		winFlash = 0;
+		winFade = 0;
+		bestMoment = null;
+
+		initDynamicWorld();
+	}
+
+	function startRun() {
+		Sfx.init();
+		rig.nickname = sanitizeNickname(document.getElementById("nickname").value);
+
+		if (rig.networkMode === "MULTI") {
+			document.getElementById("create-room").click();
+			return;
+		}
+
+		resetWorld();
+
+		const floorY = ch - 46;
+		player.x = cw / 2 - player.w / 2;
+		player.y = floorY - player.h;
+		player.vx = 0;
+		player.vy = 0;
+		player.facing = 1;
+		player.onGround = true;
+		player.jumpBuffer = 0;
+		player.coyote = 0;
+		player.walkTick = 0;
+		player.lives = 1;
+		player.punchCooldown = 0;
+		player.punchTimer = 0;
+		player.holdingTrophy = false;
+
+		const diff = DIFFICULTIES[rig.difficulty];
+		lavaY = floorY + 220;
+		lavaGrace = diff.gracePeriod;
+
+		startTime = performance.now();
+		elapsed = 0;
+		altitude = 0;
+		jumpCount = 0;
+		punchCount = 0;
+
+		state = "PLAY";
+
+		document.getElementById("customizer").style.display = "none";
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("pod-overlay").style.display = "none";
+		document.getElementById("replay-indicator").style.display = "none";
+		document.getElementById("hud").style.display = "flex";
+		document.getElementById("touch-controls").style.display = "flex";
+		document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
+		document.getElementById("hud-room").textContent = "SOLO";
+
+		spawnDynamicHazard();
+		spawnDynamicHazard();
+	}
+
+	document.getElementById("launch").addEventListener("click", startRun);
+
+	function pressJump() {
+		if (state !== "PLAY") return; // Completely disabled in lobby!
+		player.jumpBuffer = 8;
+	}
+
+	function attemptPunch() {
+		if (state !== "PLAY" || rig.networkMode !== "MULTI") return; // Disabled in lobby
+		if (player.punchCooldown > 0) return;
+
+		player.punchCooldown = 600;
+		player.punchTimer = 14;
+		punchCount++;
+		Sfx.punch();
+
+		const px = player.x + (player.facing > 0 ? player.w + 4 : -24);
+		const py = player.y + 6;
+		punchEffects.push({ x: px, y: py, timer: 14 });
+
+		const payload = {
+			type: "punch",
+			room: rig.roomCode,
+			peerId: myPeerId,
+			x: px,
+			y: py
+		};
+
+		if (isHost) broadcastNet(payload);
+		else sendToHostNet(payload);
+
+		for (const id in remotePlayers) {
+			const rp = remotePlayers[id];
+			if (Math.abs(rp.x - player.x) < 38 && Math.abs(rp.y - player.y) < 30) {
+				bestMoment = {
+					by: rig.nickname,
+					desc: `KO Punch on ${rp.nickname}`
+				};
+			}
+		}
+	}
+
+	function bindTouch(id, down, up = () => {}) {
+		const el = document.getElementById(id);
+		el.addEventListener("pointerdown", e => {
+			e.preventDefault();
+			Sfx.init();
+			try { el.setPointerCapture(e.pointerId); } catch (_) {}
+			down();
+		});
+		el.addEventListener("pointerup", e => { e.preventDefault(); up(); });
+		el.addEventListener("pointercancel", up);
+		el.addEventListener("lostpointercapture", up);
+	}
+
+	bindTouch("touch-left", () => { if (state === "PLAY") keys.left = true; }, () => keys.left = false);
+	bindTouch("touch-right", () => { if (state === "PLAY") keys.right = true; }, () => keys.right = false);
+	bindTouch("touch-jump", pressJump);
+	bindTouch("touch-punch", attemptPunch);
+
+	window.addEventListener("keydown", e => {
+		if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(e.code)) e.preventDefault();
+		if (state !== "PLAY") {
+			if (e.code === "KeyR" && (state === "OVER" || state === "WIN")) startRun();
+			if (e.code === "Escape" && (state === "REPLAY" || state === "OVER")) {
+				if (state === "REPLAY") exitReplay();
+				else startInGameReplay();
+			}
+			return; // Completely lock movement in lobby pod!
+		}
+
+		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
+		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+		if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+			if (!keys.jump) pressJump();
+			keys.jump = true;
+		}
+		if (e.code === "KeyF" || e.code === "KeyE") {
+			if (!keys.punch) attemptPunch();
+			keys.punch = true;
+		}
+	});
+
+	window.addEventListener("keyup", e => {
+		if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+		if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+		if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") keys.jump = false;
+		if (e.code === "KeyF" || e.code === "KeyE") keys.punch = false;
+	});
+
+	function createParticles(x, y, color, count = 8) {
+		for (let i = 0; i < count; i++) {
+			particles.push({
+				x, y,
+				vx: (Math.random() - 0.5) * 5,
+				vy: -Math.random() * 4 - 1,
+				life: 25 + Math.random() * 15,
+				color
+			});
+		}
+	}
+
+	function loseLife(reason) {
+		if (state !== "PLAY") return;
+		player.lives--;
+
+		if (player.lives > 0) {
+			Sfx.die();
+			player.x = cw / 2 - player.w / 2;
+			player.y = lavaY - 75;
+			player.vx = 0;
+			player.vy = -6;
+			document.getElementById("hud-lives").textContent = `LIVES: ${player.lives}`;
+			createParticles(player.x, player.y, "#ef4444", 20);
+			return;
+		}
+
+		finishGame(false, reason);
+	}
+
+	function finishGame(won, winnerOrReason = "") {
+		if (state !== "PLAY") return;
+		state = won ? "WIN" : "OVER";
+
+		if (won) {
+			player.holdingTrophy = true;
+			winnerName = winnerOrReason || rig.nickname;
+			winFlash = 0.05;
+			Sfx.win();
+			const winPkt = { type: "win", room: rig.roomCode, peerId: myPeerId, nickname: winnerName };
+			if (isHost) broadcastNet(winPkt);
+			else sendToHostNet(winPkt);
+		} else {
+			Sfx.die();
+			showGameOverModal(winnerOrReason);
+		}
+	}
+
+	function showGameOverModal(reason) {
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+		document.getElementById("result-title").textContent = "ASCENT OVER";
+		document.getElementById("result-copy").textContent = `${reason}\nAltitude Reached: ${altitude} / 1000 M\nTime: ${formatTime(elapsed)}`;
+		document.getElementById("highlight-box").style.display = "none";
+		document.getElementById("overlay").style.display = "flex";
+	}
+
+	function showWinModal() {
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+		document.getElementById("result-title").textContent = "SUMMIT CONQUERED!";
+		document.getElementById("result-copy").textContent = `VICTOR: ${winnerName}\nSummit Reached: 1000 M\nTime: ${formatTime(elapsed)}\nTotal Jumps: ${jumpCount}\nPunches Thrown: ${punchCount}`;
+
+		const hb = document.getElementById("highlight-box");
+		if (bestMoment) {
+			hb.style.display = "block";
+			hb.textContent = `HIGHLIGHT PLAY [${bestMoment.by}]: ${bestMoment.desc}`;
+		} else {
+			hb.style.display = "block";
+			hb.textContent = `HIGHLIGHT PLAY [${winnerName}]: Flawless Summit Leap!`;
+		}
+		document.getElementById("overlay").style.display = "flex";
+	}
+
+	function startInGameReplay() {
+		if (replayBuffer.length === 0) return;
+		state = "REPLAY";
+		replayIndex = 0;
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("replay-indicator").style.display = "block";
+	}
+
+	function exitReplay() {
+		document.getElementById("replay-indicator").style.display = "none";
+		document.getElementById("overlay").style.display = "flex";
+		state = "OVER";
+	}
+
+	document.getElementById("btn-replay").addEventListener("click", startInGameReplay);
+	document.getElementById("replay-indicator").addEventListener("click", exitReplay);
+
+	document.getElementById("retry").addEventListener("click", () => {
+		if (rig.networkMode === "MULTI") location.reload();
+		else startRun();
+	});
+
+	document.getElementById("back-menu").addEventListener("click", () => {
+		state = "MENU";
+		document.getElementById("overlay").style.display = "none";
+		document.getElementById("customizer").style.display = "flex";
+		document.getElementById("pod-overlay").style.display = "none";
+		document.getElementById("hud").style.display = "none";
+		document.getElementById("touch-controls").style.display = "none";
+	});
+
+	function formatTime(sec) {
+		const m = Math.floor(sec / 60).toString().padStart(2, "0");
+		const s = Math.floor(sec % 60).toString().padStart(2, "0");
+		return `${m}:${s}`;
+	}
+
+	function recordReplayFrame() {
+		if (state !== "PLAY") return;
+
+		replayBuffer.push({
+			player: {
+				x: player.x,
+				y: player.y,
+				facing: player.facing,
+				airborne: !player.onGround,
+				walkTick: player.walkTick,
+				holdingTrophy: player.holdingTrophy
+			},
+			cameraY: cameraY,
+			lavaY: lavaY,
+			platforms: platforms.map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h, style: p.style, type: p.type })),
+			fallingBlocks: fallingBlocks.map(b => ({ x: b.x, y: b.y, w: b.w, h: b.h, style: b.style, state: b.state, targetY: b.targetY })),
+			particles: particles.map(pt => ({ x: pt.x, y: pt.y, color: pt.color }))
+		});
+
+		if (replayBuffer.length > MAX_REPLAY_FRAMES) {
+			replayBuffer.shift();
+		}
+	}
+
+	function boxesIntersect(ax, ay, aw, ah, bx, by, bw, bh) {
+		return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+	}
+
+	function update(dt) {
+		if (state === "REPLAY") {
+			replayIndex++;
+			if (replayIndex >= replayBuffer.length) {
+				replayIndex = 0;
+			}
+			return;
+		}
+
+		if (state === "COUNTDOWN") {
+			countdownTimer -= 0.016 * dt;
+			if (countdownTimer <= 0) {
+				state = "PLAY";
+				startTime = performance.now();
+				const diff = DIFFICULTIES[rig.difficulty];
+				lavaY = (ch - 46) + 220;
+				lavaGrace = diff.gracePeriod;
+				spawnDynamicHazard();
+				spawnDynamicHazard();
+			}
+			return;
+		}
+
+		if (state === "WIN") {
+			if (winFlash < 1.0) {
+				winFlash += 0.05 * dt;
+			} else {
+				winFade += 0.015 * dt;
+				if (winFade >= 1.0) {
+					showWinModal();
+				}
+			}
+			return;
+		}
+
+		if (state !== "PLAY") return;
+
+		elapsed = (performance.now() - startTime) / 1000;
+		document.getElementById("hud-time").textContent = formatTime(elapsed);
+
+		const diff = DIFFICULTIES[rig.difficulty];
+
+		hazardTimer += dt;
+		if (hazardTimer >= diff.hazardInterval && fallingBlocks.length < 3) {
+			hazardTimer = 0;
+			spawnDynamicHazard();
+		}
+
+		if (player.onGround) player.coyote = 7;
+		else player.coyote = Math.max(0, player.coyote - dt);
+
+		player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+
+		if (player.jumpBuffer > 0 && player.coyote > 0) {
+			player.vy = -12.4;
+			player.onGround = false;
+			player.jumpBuffer = 0;
+			player.coyote = 0;
+			jumpCount++;
+			Sfx.jump();
+
+			if (!bestMoment && altitude > 500) {
+				bestMoment = { by: rig.nickname, desc: `Clutch high-altitude jump at ${altitude}M!` };
+			}
+		}
+
+		const speed = 4.4;
+		if (keys.left && !keys.right) {
+			player.vx = -speed;
+			player.facing = -1;
+			player.walkTick += dt;
+		} else if (keys.right && !keys.left) {
+			player.vx = speed;
+			player.facing = 1;
+			player.walkTick += dt;
+		} else {
+			player.vx *= Math.pow(0.72, dt);
+			if (Math.abs(player.vx) < 0.15) player.vx = 0;
+			player.walkTick = 0;
+		}
+
+		// AXIS SEPARATED SOLID COLLISION: HORIZONTAL (X-AXIS)
+		player.x += player.vx * dt;
+		player.x = clamp(player.x, 0, cw - player.w);
+
+		for (const p of platforms) {
+			if (boxesIntersect(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+				if (player.vx > 0) {
+					player.x = p.x - player.w;
+					player.vx = 0;
+				} else if (player.vx < 0) {
+					player.x = p.x + p.w;
+					player.vx = 0;
+				}
+			}
+		}
+
+		// AXIS SEPARATED SOLID COLLISION: VERTICAL (Y-AXIS)
+		player.vy = Math.min(13, player.vy + 0.40 * dt);
+		player.y += player.vy * dt;
+		player.onGround = false;
+
+		for (const p of platforms) {
+			if (boxesIntersect(player.x, player.y, player.w, player.h, p.x, p.y, p.w, p.h)) {
+				if (player.vy >= 0) {
+					player.y = p.y - player.h;
+					player.vy = 0;
+					player.onGround = true;
+					Sfx.land();
+
+					if (p.type === "goal") {
+						finishGame(true, rig.nickname);
+						return;
+					}
+				} else if (player.vy < 0) {
+					player.y = p.y + p.h;
+					player.vy = 0;
+					Sfx.headHit();
+				}
+			}
+		}
+
+		// Falling Blocks Logic & Head Crush Check
+		for (let i = fallingBlocks.length - 1; i >= 0; i--) {
+			const b = fallingBlocks[i];
+
+			if (b.state === "WARN") {
+				b.warningTime -= dt;
+				if (b.warningTime <= 0) {
+					b.state = "FALL";
+					b.vy = diff.fallSpeed;
+				}
+				continue;
+			}
+
+			b.vy = Math.min(15, b.vy + 0.38 * dt);
+			b.y += b.vy * dt;
+
+			const overlapX = (player.x + player.w > b.x + 3) && (player.x < b.x + b.w - 3);
+			if (overlapX && b.vy > 0) {
+				if (b.y + b.h >= player.y && b.y <= player.y + player.h * 0.5) {
+					Sfx.crush();
+					createParticles(player.x + player.w / 2, player.y + 4, "#ef4444", 25);
+					loseLife("CRUSHED BY INCOMING BLOCK!");
+					return;
+				}
+			}
+
+			if (b.y >= b.targetY) {
+				b.y = b.targetY;
+				platforms.push({
+					x: b.x,
+					y: b.y,
+					w: b.w,
+					h: b.h,
+					style: b.style,
+					type: b.type
+				});
+				fallingBlocks.splice(i, 1);
+				Sfx.settle();
+				createParticles(b.x + b.w / 2, b.y, b.style.top, 8);
+			}
+		}
+
+		// Dynamic Lava Mechanics
+		if (!summitPhase) {
+			if (lavaGrace > 0) {
+				lavaGrace -= dt;
+			} else {
+				let currentLavaSpeed = diff.baseLavaSpeed;
+				const distFromPlayer = lavaY - (player.y + player.h);
+
+				if (distFromPlayer > 480) {
+					currentLavaSpeed += (distFromPlayer - 480) * 0.004;
+				}
+
+				lavaY -= currentLavaSpeed * dt;
+			}
+
+			if (altitude >= 880) {
+				summitPhase = true;
+				lavaLocked = true;
+			}
+		}
+
+		// Summit Phase
+		if (summitPhase && lavaLocked) {
+			summitBlockTimer += dt;
+			if (summitBlockTimer >= 38 && summitBlockCount < 14) {
+				summitBlockTimer = 0;
+				spawnSummitFloatingBlock();
+			}
+
+			if (summitBlockCount >= 8 && !summitGoal) {
+				const gw = 120;
+				summitGoal = {
+					x: Math.round(cw / 2 - gw / 2),
+					y: Math.round(lavaY - 90),
+					w: gw,
+					h: 22,
+					style: BLOCK_STYLES[4],
+					type: "goal"
+				};
+				platforms.push(summitGoal);
+			}
+		}
+
+		// Lava Death Check
+		if (player.y + player.h >= lavaY) {
+			loseLife("Engulfed by blazing lava.");
+			return;
+		}
+
+		const floorY = ch - 46;
+		const climbedDist = floorY - player.y;
+		altitude = clamp(Math.round((climbedDist / TOTAL_ALTITUDE_PX) * TARGET_SUMMIT_ALTITUDE), 0, TARGET_SUMMIT_ALTITUDE);
+		document.getElementById("hud-altitude").textContent = `${altitude} / 1000 M`;
+
+		if (player.punchCooldown > 0) player.punchCooldown -= dt;
+		if (player.punchTimer > 0) player.punchTimer -= dt;
+
+		for (let i = particles.length - 1; i >= 0; i--) {
+			const pt = particles[i];
+			pt.x += pt.vx * dt;
+			pt.y += pt.vy * dt;
+			pt.life -= dt;
+			if (pt.life <= 0) particles.splice(i, 1);
+		}
+
+		for (let i = punchEffects.length - 1; i >= 0; i--) {
+			punchEffects[i].timer -= dt;
+			if (punchEffects[i].timer <= 0) punchEffects.splice(i, 1);
+		}
+
+		const targetCam = player.y - ch * 0.58;
+		cameraY += (targetCam - cameraY) * Math.min(1, 0.14 * dt);
+
+		recordReplayFrame();
+
+		// Multiplayer P2P Broadcast
+		if (rig.networkMode === "MULTI") {
+			const statePkt = {
+				type: "state",
+				room: rig.roomCode,
+				peerId: myPeerId,
+				nickname: rig.nickname,
+				x: Math.round(player.x),
+				y: Math.round(player.y),
+				facing: player.facing,
+				airborne: !player.onGround,
+				walkTick: Math.floor(player.walkTick),
+				lives: player.lives,
+				rig
+			};
+
+			if (isHost) broadcastNet(statePkt);
+			else sendToHostNet(statePkt);
+		}
+	}
+
+	function drawBlock(b) {
+		const s = b.style || BLOCK_STYLES[0];
+		const x = Math.round(b.x);
+		const y = Math.round(b.y);
+		const w = Math.round(b.w);
+		const h = Math.round(b.h);
+
+		ctx.fillStyle = s.side;
+		ctx.fillRect(x + 2, y + 3, w, h);
+
+		ctx.fillStyle = s.body;
+		ctx.fillRect(x, y, w, h - 2);
+
+		ctx.fillStyle = s.edge;
+		ctx.fillRect(x, y, w, 3);
+		ctx.fillRect(x, y, 3, h - 2);
+
+		ctx.fillStyle = s.top;
+		ctx.fillRect(x + 3, y + 2, w - 6, 2);
+
+		if (s.pattern === "circuits") {
+			ctx.fillStyle = "#bae6fd";
+			ctx.fillRect(x + 8, y + 6, 3, 3);
+			ctx.fillRect(x + 11, y + 7, 10, 2);
+		} else if (s.pattern === "cracks") {
+			ctx.fillStyle = "#7c2d12";
+			ctx.fillRect(x + 8, y + 5, 2, h - 8);
+			ctx.fillRect(x + 10, y + 8, 8, 2);
+		} else if (s.pattern === "crystals") {
+			ctx.fillStyle = "#f5d0fe";
+			ctx.fillRect(x + w / 2 - 2, y + 5, 4, 6);
+		} else if (s.pattern === "leaves") {
+			ctx.fillStyle = "#86efac";
+			ctx.fillRect(x + 6, y + 5, 6, 3);
+		} else if (s.pattern === "rivets") {
+			ctx.fillStyle = "#fef3c7";
+			ctx.fillRect(x + 6, y + 6, 3, 3);
+			ctx.fillRect(x + w - 9, y + 6, 3, 3);
+		}
+	}
+
+	function drawLavaAt(lY) {
+		ctx.fillStyle = "#7f1d1d";
+		ctx.fillRect(-200, lY, cw + 400, ch + 1200);
+
+		ctx.fillStyle = "#ef4444";
+		ctx.fillRect(-200, lY, cw + 400, 8);
+
+		ctx.fillStyle = "#f97316";
+		ctx.fillRect(-200, lY, cw + 400, 3);
+
+		ctx.fillStyle = "#facc15";
+		for (let x = -200; x < cw + 200; x += 44) {
+			const pulse = Math.floor((performance.now() / 130 + x) % 7);
+			ctx.fillRect(x + pulse, lY - 5, 14, 5);
+		}
+	}
+
+	function drawAmongUsPod() {
+		const floorY = ch - 46;
+		const podW = 340;
+		const podX = cw / 2 - podW / 2;
+		const podY = floorY - 60;
+
+		// Pod Outline
+		ctx.strokeStyle = "#38bdf8";
+		ctx.lineWidth = 2;
+		ctx.strokeRect(podX, podY, podW, 60);
+
+		ctx.fillStyle = "rgba(11, 18, 32, 0.75)";
+		ctx.fillRect(podX, podY, podW, 60);
+
+		// Pod Seats & Seated Crew
+		const totalSeats = 6;
+		for (let i = 0; i < totalSeats; i++) {
+			const seatX = podX + 24 + i * 50;
+			const seatY = floorY - 14;
+
+			// Chair
+			ctx.fillStyle = "#1e293b";
+			ctx.fillRect(seatX - 4, seatY, 26, 14);
+			ctx.strokeStyle = "#475569";
+			ctx.strokeRect(seatX - 4, seatY, 26, 14);
+
+			// Render occupant if seated
+			const occupant = lobbyCrew.find(m => m.seatIndex === i);
+			if (occupant) {
+				const isMe = occupant.id === myPeerId;
+				drawCharacter(ctx, seatX, seatY - 24, 1, 1, false, 0, occupant.rig, false, true);
+
+				ctx.fillStyle = isMe ? "#facc15" : "#38bdf8";
+				ctx.font = "bold 8px monospace";
+				ctx.textAlign = "center";
+				ctx.fillText(occupant.nickname, seatX + 9, seatY - 28);
+				ctx.textAlign = "left";
+			}
+		}
+	}
+
+	function draw() {
+		ctx.clearRect(0, 0, cw, ch);
+
+		// Background stars
+		ctx.fillStyle = "#172033";
+		const camY = (state === "REPLAY" && replayBuffer[replayIndex]) ? replayBuffer[replayIndex].cameraY : cameraY;
+		for (let i = 0; i < 48; i++) {
+			const x = (i * 97) % cw;
+			const y = (i * 61 + Math.floor(camY * 0.12)) % ch;
+			ctx.fillRect(x, y, (i % 3) + 1, (i % 3) + 1);
+		}
+
+		ctx.save();
+		ctx.translate(0, -Math.floor(camY));
+
+		if (state === "LOBBY_WAITING") {
+			// Render floor platform
+			for (const p of platforms) drawBlock(p);
+			drawAmongUsPod();
+			ctx.restore();
+			return;
+		}
+
+		if (state === "REPLAY") {
+			const frame = replayBuffer[replayIndex];
+			if (frame) {
+				drawLavaAt(frame.lavaY);
+
+				for (const p of frame.platforms) {
+					if (p.type === "goal") {
+						ctx.fillStyle = "#facc15";
+						ctx.fillRect(p.x, p.y, p.w, p.h);
+						ctx.fillStyle = "#000";
+						ctx.font = "bold 10px monospace";
+						ctx.fillText("SUMMIT CUP [GOAL]", p.x + 8, p.y + 14);
+					} else {
+						drawBlock(p);
+					}
+				}
+
+				for (const b of frame.fallingBlocks) {
+					if (b.state === "FALL") drawBlock(b);
+				}
+
+				drawCharacter(ctx, frame.player.x, frame.player.y, 1, frame.player.facing, frame.player.airborne, Math.floor(frame.player.walkTick), rig, frame.player.holdingTrophy);
+
+				for (const pt of frame.particles) {
+					ctx.fillStyle = pt.color;
+					ctx.fillRect(pt.x, pt.y, 3, 3);
+				}
+			}
+		} else {
+			drawLavaAt(lavaY);
+
+			// Warning indicator
+			for (const b of fallingBlocks) {
+				if (b.state === "WARN") {
+					const pulse = 0.12 + 0.08 * Math.sin(performance.now() / 70);
+					ctx.fillStyle = `rgba(239, 68, 68, ${pulse})`;
+					ctx.fillRect(b.x, b.targetY - 110, b.w, 110);
+
+					ctx.fillStyle = "#ef4444";
+					ctx.fillRect(b.x, b.targetY - 2, b.w, 2);
+
+					ctx.font = "bold 13px monospace";
+					ctx.fillStyle = "#ffffff";
+					ctx.fillText("!", b.x + b.w / 2 - 4, b.targetY - 7);
+				} else {
+					drawBlock(b);
+				}
+			}
+
+			// Stacked Platforms
+			for (const p of platforms) {
+				if (p.type === "goal") {
+					ctx.fillStyle = "#facc15";
+					ctx.fillRect(p.x, p.y, p.w, p.h);
+					ctx.fillStyle = "#000";
+					ctx.font = "bold 10px monospace";
+					ctx.fillText("SUMMIT CUP [GOAL]", p.x + 8, p.y + 14);
+				} else {
+					drawBlock(p);
+				}
+			}
+
+			// Remotes
+			if (rig.networkMode === "MULTI") {
+				const now = performance.now();
+				for (const id in remotePlayers) {
+					const rp = remotePlayers[id];
+					if (now - rp.lastSeen < 4000) {
+						drawCharacter(ctx, rp.x, rp.y, 1, rp.facing, rp.airborne, rp.walkTick, rp.rig, false);
+						ctx.fillStyle = "#38bdf8";
+						ctx.font = "9px monospace";
+						ctx.fillText(`${rp.nickname} (${rp.lives}♥)`, rp.x - 6, rp.y - 7);
+					}
+				}
+			}
+
+			// Local Player
+			drawCharacter(ctx, player.x, player.y, 1, player.facing, !player.onGround, Math.floor(player.walkTick), rig, player.holdingTrophy);
+
+			// Local Nametag
+			ctx.fillStyle = "#facc15";
+			ctx.font = "9px monospace";
+			ctx.fillText(rig.nickname, player.x - 2, player.y - 7);
+
+			// Punch Hitbox FX
+			for (const fx of punchEffects) {
+				ctx.fillStyle = "#facc15";
+				ctx.fillRect(fx.x, fx.y, 16, 6);
+				ctx.fillStyle = "#ffffff";
+				ctx.fillRect(fx.x + 4, fx.y - 3, 8, 12);
+			}
+
+			// Particles
+			for (const pt of particles) {
+				ctx.fillStyle = pt.color;
+				ctx.fillRect(pt.x, pt.y, 3, 3);
+			}
+		}
+
+		ctx.restore();
+
+		// COUNTDOWN OVERLAY (3, 2, 1, GO)
+		if (state === "COUNTDOWN") {
+			ctx.fillStyle = "rgba(4, 7, 13, 0.4)";
+			ctx.fillRect(0, 0, cw, ch);
+			ctx.fillStyle = "#facc15";
+			ctx.font = "bold 48px monospace";
+			ctx.textAlign = "center";
+			const countNum = Math.ceil(countdownTimer);
+			ctx.fillText(countNum <= 0 ? "GO!" : countNum, cw / 2, ch / 2);
+			ctx.textAlign = "left";
+		}
+
+		if (state === "WIN") {
+			ctx.fillStyle = `rgba(255, 255, 255, ${clamp(winFlash, 0, 1)})`;
+			ctx.fillRect(0, 0, cw, ch);
+		}
+
+		if (state === "PLAY" && rig.networkMode === "MULTI" && player.punchCooldown > 0) {
+			ctx.fillStyle = "rgba(10, 16, 28, 0.88)";
+			ctx.fillRect(10, ch - 42, 130, 24);
+			ctx.fillStyle = "#facc15";
+			ctx.font = "9px monospace";
+			ctx.fillText(`PUNCH CD: ${(player.punchCooldown / 60).toFixed(1)}s`, 16, ch - 26);
+		}
+	}
+
+	function loop(now) {
+		const dt = Math.min(2, Math.max(0, (now - lastTime) / 16.666));
+		lastTime = now;
+
+		update(dt);
+		draw();
+		requestAnimationFrame(loop);
+	}
+
+	resize();
+	updatePreview();
+	requestAnimationFrame(loop);
+</script>
+</body>
+</html>
